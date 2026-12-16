@@ -1,7 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  Eye,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -11,7 +21,15 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/StateViews';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { apiDelete, apiGet, apiGetPaginated, apiPatch, apiPost, ApiError, buildQuery } from '../../lib/api';
+import {
+  apiDelete,
+  apiGet,
+  apiGetPaginated,
+  apiPatch,
+  apiPost,
+  ApiError,
+  buildQuery,
+} from '../../lib/api';
 import type { AuthorDto, BookDto, CategoryDto } from '../../types/api';
 
 const bookFormSchema = z.object({
@@ -28,6 +46,14 @@ const bookFormSchema = z.object({
 });
 
 type BookFormValues = z.infer<typeof bookFormSchema>;
+type PageSortKey = 'default' | 'title-asc' | 'available-desc';
+
+function getBookMonogram(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'BK';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return `${words[0]![0] ?? ''}${words[1]![0] ?? ''}`.toUpperCase();
+}
 
 export function CataloguePage() {
   const queryClient = useQueryClient();
@@ -37,6 +63,8 @@ export function CataloguePage() {
   const [availability, setAvailability] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [pageSort, setPageSort] = useState<PageSortKey>('default');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<BookDto | null>(null);
@@ -69,6 +97,16 @@ export function CataloguePage() {
     queryKey: ['authors'],
     queryFn: () => apiGet<AuthorDto[]>('/authors'),
   });
+
+  const sortedBooks = useMemo(() => {
+    const items = [...(booksQuery.data?.data ?? [])];
+    if (pageSort === 'title-asc') {
+      items.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (pageSort === 'available-desc') {
+      items.sort((a, b) => b.availableCopies - a.availableCopies);
+    }
+    return items;
+  }, [booksQuery.data?.data, pageSort]);
 
   const form = useForm<BookFormValues>({
     resolver: zodResolver(bookFormSchema),
@@ -177,242 +215,419 @@ export function CataloguePage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
-        title="Book Catalogue"
-        description="Search titles, manage bibliographic metadata, and archive retired titles safely."
+        title="Explore & Manage Collection"
+        description="Search bibliographic records, manage authors and availability, and inspect physical copies."
         actions={
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Book
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Catalogue view mode"
+              className="inline-flex rounded-full border border-border bg-surface p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'table'}
+                onClick={() => setViewMode('table')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-fast ${
+                  viewMode === 'table'
+                    ? 'bg-accent text-accent-contrast'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                Table
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-fast ${
+                  viewMode === 'grid'
+                    ? 'bg-accent text-accent-contrast'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                Cards
+              </button>
+            </div>
+            <button type="button" onClick={openCreateModal} className="pp-btn pp-btn-primary">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add Book
+            </button>
+          </div>
         }
       />
 
-      {/* Filter toolbar */}
-      <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 md:grid-cols-12">
-        <div className="relative md:col-span-4">
-          <Search
-            className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
+      {/* Quick category filter pills + extended filter toolbar */}
+      <div className="pp-card space-y-4 p-4 sm:p-5">
+        {categoriesQuery.data && categoriesQuery.data.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+            <span className="pp-label mr-1">Categories</span>
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryId('');
+                setPage(1);
+              }}
+              aria-pressed={categoryId === ''}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-fast ${
+                categoryId === ''
+                  ? 'border-accent bg-accent text-accent-contrast'
+                  : 'border-border bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink'
+              }`}
+            >
+              All
+            </button>
+            {categoriesQuery.data.map((cat) => {
+              const active = categoryId === String(cat.categoryId);
+              return (
+                <button
+                  key={cat.categoryId}
+                  type="button"
+                  onClick={() => {
+                    setCategoryId(active ? '' : String(cat.categoryId));
+                    setPage(1);
+                  }}
+                  aria-pressed={active}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-fast ${
+                    active
+                      ? 'border-accent bg-accent text-accent-contrast'
+                      : 'border-border bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                  }`}
+                >
+                  {cat.categoryName}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-12 lg:items-start">
+          <div className="relative self-start md:col-span-2 lg:col-span-4">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search title, ISBN, or author..."
+              aria-label="Search catalogue"
+              className="pp-input pl-9"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by category"
+            value={categoryId}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setCategoryId(e.target.value);
               setPage(1);
             }}
-            placeholder="Search title, ISBN, or author..."
-            className="w-full rounded-lg border border-line py-2 pl-9 pr-3 text-sm text-ink focus:border-brand focus:outline-none"
-          />
+            className="pp-input lg:col-span-2"
+          >
+            <option value="">All Categories</option>
+            {(categoriesQuery.data ?? []).map((cat) => (
+              <option key={cat.categoryId} value={cat.categoryId}>
+                {cat.categoryName}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by author"
+            value={authorId}
+            onChange={(e) => {
+              setAuthorId(e.target.value);
+              setPage(1);
+            }}
+            className="pp-input lg:col-span-2"
+          >
+            <option value="">All Authors</option>
+            {(authorsQuery.data ?? []).map((author) => (
+              <option key={author.authorId} value={author.authorId}>
+                {author.authorName}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by availability"
+            value={availability}
+            onChange={(e) => {
+              setAvailability(e.target.value);
+              setPage(1);
+            }}
+            className="pp-input lg:col-span-2"
+          >
+            <option value="">Any Availability</option>
+            <option value="available">Available Now</option>
+            <option value="unavailable">All Issued / Out</option>
+          </select>
+
+          <select
+            aria-label="Sort loaded page"
+            title="Sorts rows currently visible on this page"
+            value={pageSort}
+            onChange={(e) => setPageSort(e.target.value as PageSortKey)}
+            className="pp-input lg:col-span-2"
+          >
+            <option value="default">Order: Default</option>
+            <option value="title-asc">Sort: Title A–Z</option>
+            <option value="available-desc">Sort: Available</option>
+          </select>
         </div>
 
-        <select
-          aria-label="Filter by category"
-          value={categoryId}
-          onChange={(e) => {
-            setCategoryId(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink md:col-span-2"
-        >
-          <option value="">All Categories</option>
-          {categoriesQuery.data?.map((c) => (
-            <option key={c.categoryId} value={c.categoryId}>
-              {c.categoryName}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by author"
-          value={authorId}
-          onChange={(e) => {
-            setAuthorId(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink md:col-span-2"
-        >
-          <option value="">All Authors</option>
-          {authorsQuery.data?.map((a) => (
-            <option key={a.authorId} value={a.authorId}>
-              {a.authorName}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by availability"
-          value={availability}
-          onChange={(e) => {
-            setAvailability(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink md:col-span-2"
-        >
-          <option value="">All Availability</option>
-          <option value="available">Available Only</option>
-          <option value="unavailable">None Available</option>
-        </select>
-
-        <label className="flex items-center gap-2 text-xs font-medium text-ink md:col-span-2">
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(e) => {
-              setIncludeArchived(e.target.checked);
-              setPage(1);
-            }}
-            className="h-4 w-4 rounded border-line text-brand"
-          />
-          Include Archived
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+          <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-ink">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => {
+                setIncludeArchived(e.target.checked);
+                setPage(1);
+              }}
+              className="h-4 w-4 rounded border-border accent-accent"
+            />
+            Include archived titles
+          </label>
+          <span>Sorting applies to the currently loaded page.</span>
+        </div>
       </div>
 
-      {booksQuery.isLoading ? <LoadingState rows={6} /> : null}
-      {booksQuery.isError ? (
+      {/* Results */}
+      {booksQuery.isLoading ? (
+        <LoadingState rows={6} />
+      ) : booksQuery.isError ? (
         <ErrorState
-          message={
-            booksQuery.error instanceof Error ? booksQuery.error.message : 'Failed to load books'
-          }
+          message={booksQuery.error instanceof Error ? booksQuery.error.message : 'Failed to load books'}
           onRetry={() => void booksQuery.refetch()}
         />
-      ) : null}
-
-      {booksQuery.data ? (
-        booksQuery.data.data.length === 0 ? (
-          <EmptyState
-            title="No matching books"
-            description="Adjust your search query or filters, or add a new title."
-          />
-        ) : (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-                    <th className="py-3 pr-4">Title &amp; ISBN</th>
-                    <th className="py-3 pr-4">Category</th>
-                    <th className="py-3 pr-4">Authors</th>
-                    <th className="py-3 pr-4">Copies</th>
-                    <th className="py-3 pr-4">Status</th>
-                    <th className="py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {booksQuery.data.data.map((book) => (
-                    <tr key={book.bookId} className="hover:bg-slate-50/70">
-                      <td className="py-3 pr-4">
-                        <Link
-                          to={`/staff/books/${book.bookId}`}
-                          className="inline-block font-semibold text-ink hover:text-brand hover:underline"
-                        >
-                          {book.title}
-                        </Link>
-                        <p className="text-xs tabular-nums text-muted">ISBN: {book.isbn}</p>
-                      </td>
-                      <td className="py-3 pr-4">
-                        <StatusBadge tone="info">{book.categoryName}</StatusBadge>
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-ink">{book.authors}</td>
-                      <td className="py-3 pr-4 tabular-nums text-xs">
-                        <span className="font-semibold text-ink">{book.availableCopies}</span> /{' '}
-                        {book.totalCopies} avail
-                      </td>
-                      <td className="py-3 pr-4">
-                        {book.isArchived ? (
-                          <StatusBadge tone="neutral">Archived</StatusBadge>
-                        ) : (
-                          <StatusBadge tone="success">Active</StatusBadge>
-                        )}
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
+      ) : !booksQuery.data || sortedBooks.length === 0 ? (
+        <EmptyState
+          title="No books match your filters"
+          description="Try clearing search terms, including archived titles, or adding a new book."
+          action={
+            <button type="button" onClick={openCreateModal} className="pp-btn pp-btn-primary">
+              Add Book
+            </button>
+          }
+        />
+      ) : (
+        <>
+          {viewMode === 'table' ? (
+            <div className="pp-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-border text-sm">
+                  <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                    <tr>
+                      <th className="px-4 py-3">Title &amp; Authors</th>
+                      <th className="px-4 py-3">ISBN</th>
+                      <th className="px-4 py-3">Category</th>
+                      <th className="px-4 py-3 text-right">Copies</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-surface-elevated">
+                    {sortedBooks.map((book) => (
+                      <tr
+                        key={book.bookId}
+                        className="transition-colors duration-fast hover:bg-surface-hover"
+                      >
+                        <td className="px-4 py-3.5">
                           <Link
                             to={`/staff/books/${book.bookId}`}
-                            title="View details and copies"
-                            className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-ink"
+                            className="font-semibold text-ink hover:underline"
                           >
-                            <Eye className="h-4 w-4" />
+                            {book.title}
                           </Link>
-                          <button
-                            type="button"
-                            title="Edit book"
-                            onClick={() => void openEditModal(book)}
-                            className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-ink"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            title={book.isArchived ? 'Restore book' : 'Archive book'}
-                            onClick={() => setArchiveTarget(book)}
-                            className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-ink"
-                          >
-                            {book.isArchived ? (
-                              <ArchiveRestore className="h-4 w-4 text-teal" />
-                            ) : (
-                              <Archive className="h-4 w-4" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            title="Delete book (only if zero copies)"
-                            onClick={() => setDeleteTarget(book)}
-                            className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          <p className="mt-0.5 text-xs text-ink-secondary">
+                            {book.authors || 'Unassigned author'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-xs text-ink-secondary">
+                          {book.isbn}
+                        </td>
+                        <td className="px-4 py-3.5 text-ink">{book.categoryName}</td>
+                        <td className="px-4 py-3.5 text-right tabular-nums">
+                          <span className="font-semibold text-ink">{book.availableCopies}</span>
+                          <span className="text-ink-secondary"> / {book.totalCopies}</span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {book.isArchived ? (
+                            <StatusBadge tone="neutral">Archived</StatusBadge>
+                          ) : book.availableCopies > 0 ? (
+                            <StatusBadge tone="success">Available</StatusBadge>
+                          ) : (
+                            <StatusBadge tone="warning">Unavailable</StatusBadge>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center justify-end gap-1">
+                            <Link
+                              to={`/staff/books/${book.bookId}`}
+                              title="View details & copies"
+                              aria-label={`View ${book.title}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-surface-hover hover:text-ink"
+                            >
+                              <Eye className="h-4 w-4" aria-hidden="true" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => void openEditModal(book)}
+                              title="Edit book"
+                              aria-label={`Edit ${book.title}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-surface-hover hover:text-ink"
+                            >
+                              <Pencil className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setArchiveTarget(book)}
+                              title={book.isArchived ? 'Restore book' : 'Archive book'}
+                              aria-label={
+                                book.isArchived ? `Restore ${book.title}` : `Archive ${book.title}`
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-surface-hover hover:text-ink"
+                            >
+                              {book.isArchived ? (
+                                <ArchiveRestore className="h-4 w-4 text-success" aria-hidden="true" />
+                              ) : (
+                                <Archive className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                            {book.totalCopies === 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(book)}
+                                title="Delete book"
+                                aria-label={`Delete ${book.title}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-danger-subtle hover:text-danger"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="px-4 py-3">
+                <Pagination meta={booksQuery.data.meta} onPageChange={setPage} />
+              </div>
             </div>
-            <Pagination meta={booksQuery.data.meta} onPageChange={setPage} />
-          </div>
-        )
-      ) : null}
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                {sortedBooks.map((book) => (
+                  <article
+                    key={book.bookId}
+                    className="pp-card flex flex-col justify-between p-4 transition-colors duration-fast hover:border-ink/40"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div
+                          aria-hidden="true"
+                          className="flex h-20 w-14 shrink-0 items-end rounded-lg border border-border bg-surface-muted p-2"
+                        >
+                          <span className="font-display text-sm font-bold tracking-tight text-ink">
+                            {getBookMonogram(book.title)}
+                          </span>
+                        </div>
+                        {book.isArchived ? (
+                          <StatusBadge tone="neutral">Archived</StatusBadge>
+                        ) : book.availableCopies > 0 ? (
+                          <StatusBadge tone="success">
+                            {book.availableCopies}/{book.totalCopies}
+                          </StatusBadge>
+                        ) : (
+                          <StatusBadge tone="warning">Out (0/{book.totalCopies})</StatusBadge>
+                        )}
+                      </div>
 
-      {/* Add / Edit Book Modal */}
+                      <h3 className="mt-3 line-clamp-2 text-sm font-bold text-ink">
+                        <Link to={`/staff/books/${book.bookId}`} className="hover:underline">
+                          {book.title}
+                        </Link>
+                      </h3>
+                      <p className="mt-1 line-clamp-1 text-xs text-ink-secondary">
+                        {book.authors || 'Unassigned author'}
+                      </p>
+                      <p className="mt-2 font-mono text-[11px] text-ink-secondary">
+                        ISBN {book.isbn}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+                      <span className="truncate text-[11px] font-medium text-ink-secondary">
+                        {book.categoryName}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <Link
+                          to={`/staff/books/${book.bookId}`}
+                          aria-label={`View ${book.title}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void openEditModal(book)}
+                          aria-label={`Edit ${book.title}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="pp-card px-4 py-3">
+                <Pagination meta={booksQuery.data.meta} onPageChange={setPage} />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Create / Edit Book Modal */}
       <Modal
         open={modalOpen}
-        title={editingBook ? `Edit: ${editingBook.title}` : 'Add New Book'}
         onClose={() => setModalOpen(false)}
+        title={editingBook ? `Edit: ${editingBook.title}` : 'Add Book to Catalogue'}
+        size="lg"
       >
-        <form
-          onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
-          className="space-y-4"
-          noValidate
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={form.handleSubmit((v) => saveMutation.mutate(v))} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-ink">ISBN</label>
-              <input
-                type="text"
-                {...form.register('isbn')}
-                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-              />
+              <label htmlFor="book-isbn" className="pp-label mb-1.5 block">
+                ISBN
+              </label>
+              <input id="book-isbn" {...form.register('isbn')} className="pp-input" />
               {form.formState.errors.isbn ? (
                 <p className="mt-1 text-xs text-danger">{form.formState.errors.isbn.message}</p>
               ) : null}
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink">Category</label>
-              <select
-                {...form.register('categoryId')}
-                className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-              >
+              <label htmlFor="book-cat" className="pp-label mb-1.5 block">
+                Category
+              </label>
+              <select id="book-cat" {...form.register('categoryId')} className="pp-input">
                 <option value={0}>Select category...</option>
-                {categoriesQuery.data?.map((c) => (
-                  <option key={c.categoryId} value={c.categoryId}>
-                    {c.categoryName}
+                {(categoriesQuery.data ?? []).map((cat) => (
+                  <option key={cat.categoryId} value={cat.categoryId}>
+                    {cat.categoryName}
                   </option>
                 ))}
               </select>
@@ -425,79 +640,97 @@ export function CataloguePage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-ink">Title</label>
-            <input
-              type="text"
-              {...form.register('title')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-            />
+            <label htmlFor="book-title" className="pp-label mb-1.5 block">
+              Title
+            </label>
+            <input id="book-title" {...form.register('title')} className="pp-input" />
             {form.formState.errors.title ? (
               <p className="mt-1 text-xs text-danger">{form.formState.errors.title.message}</p>
             ) : null}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-ink">Publisher</label>
-              <input
-                type="text"
-                {...form.register('publisher')}
-                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-              />
+              <label htmlFor="book-pub" className="pp-label mb-1.5 block">
+                Publisher
+              </label>
+              <input id="book-pub" {...form.register('publisher')} className="pp-input" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink">Publication Year</label>
+              <label htmlFor="book-year" className="pp-label mb-1.5 block">
+                Publication Year
+              </label>
               <input
+                id="book-year"
                 type="number"
                 {...form.register('publicationYear')}
-                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+                className="pp-input"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-ink">Authors</label>
-            <div className="mt-1 grid max-h-36 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border border-line p-2.5">
-              {authorsQuery.data?.map((a) => (
-                <label key={a.authorId} className="flex items-center gap-2 text-xs text-ink">
-                  <input
-                    type="checkbox"
-                    checked={selectedAuthors.includes(a.authorId)}
-                    onChange={() => toggleAuthor(a.authorId)}
-                    className="h-3.5 w-3.5 rounded border-line text-brand"
-                  />
-                  <span className="truncate">{a.authorName}</span>
-                </label>
-              ))}
+            <span className="pp-label mb-1.5 block">Authors (select at least one)</span>
+            <div className="grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto rounded-lg border border-border bg-surface p-2.5 sm:grid-cols-2">
+              {(authorsQuery.data ?? []).map((author) => {
+                const checked = selectedAuthors.includes(author.authorId);
+                return (
+                  <label
+                    key={author.authorId}
+                    className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors duration-fast ${
+                      checked
+                        ? 'bg-accent text-accent-contrast font-medium'
+                        : 'text-ink hover:bg-surface-hover'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleAuthor(author.authorId)}
+                      className="rounded border-border"
+                    />
+                    <span className="truncate">{author.authorName}</span>
+                  </label>
+                );
+              })}
             </div>
             {form.formState.errors.authorIds ? (
-              <p className="mt-1 text-xs text-danger">{form.formState.errors.authorIds.message}</p>
+              <p className="mt-1 text-xs text-danger">
+                {form.formState.errors.authorIds.message}
+              </p>
             ) : null}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-ink">Description</label>
+            <label htmlFor="book-desc" className="pp-label mb-1.5 block">
+              Description
+            </label>
             <textarea
-              rows={2}
+              id="book-desc"
+              rows={3}
               {...form.register('description')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+              className="pp-input min-h-[84px]"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2.5 border-t border-border pt-4">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink"
+              className="pp-btn pp-btn-secondary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              {saveMutation.isPending ? 'Saving...' : editingBook ? 'Save Changes' : 'Create Book'}
+              {saveMutation.isPending
+                ? 'Saving…'
+                : editingBook
+                  ? 'Save Changes'
+                  : 'Create Book'}
             </button>
           </div>
         </form>
@@ -508,24 +741,28 @@ export function CataloguePage() {
         title={archiveTarget?.isArchived ? 'Restore Book?' : 'Archive Book?'}
         message={
           archiveTarget?.isArchived
-            ? `Restore "${archiveTarget.title}" to the active student catalogue?`
-            : `Archive "${archiveTarget?.title}"? Existing circulation history is preserved, and students will no longer see it in active browse results.`
+            ? `"${archiveTarget.title}" will become visible again in active member searches.`
+            : `"${archiveTarget?.title}" will be hidden from active member browsing while keeping historical loan records intact.`
         }
-        confirmLabel={archiveTarget?.isArchived ? 'Restore' : 'Archive'}
+        confirmLabel={archiveTarget?.isArchived ? 'Restore Book' : 'Archive Book'}
         isPending={archiveMutation.isPending}
-        onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget)}
         onClose={() => setArchiveTarget(null)}
+        onConfirm={() => {
+          if (archiveTarget) archiveMutation.mutate(archiveTarget);
+        }}
       />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete Book?"
-        message={`Attempt to permanently delete "${deleteTarget?.title}". Note: MySQL and API policies block deletion if physical copies or loan history exist (archive it instead).`}
-        confirmLabel="Delete"
+        title="Delete Book Permanently?"
+        message={`Delete "${deleteTarget?.title}"? This is only permitted when zero physical copies exist.`}
+        confirmLabel="Delete Book"
         destructive
         isPending={deleteMutation.isPending}
-        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget);
+        }}
       />
     </div>
   );

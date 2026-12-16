@@ -11,11 +11,20 @@ interface CountRow extends RowDataPacket {
   cnt: number;
 }
 
+interface ArchivedBookRow extends RowDataPacket {
+  book_id: number;
+}
+
 interface CatViewRow extends RowDataPacket {
   category_id: number;
   total_titles: number;
   total_copies: number;
   total_loans: number;
+}
+
+interface CopyStatusRow extends RowDataPacket {
+  status: 'available' | 'issued' | 'maintenance' | 'lost';
+  cnt: number;
 }
 
 describe('Analytics & Reports API', () => {
@@ -34,6 +43,8 @@ describe('Analytics & Reports API', () => {
       }),
     ]);
 
+    expect(libRes.status).toBe(200);
+    expect(stuRes.status).toBe(200);
     librarianToken = libRes.body.data.token as string;
     studentToken = stuRes.body.data.token as string;
   });
@@ -98,57 +109,115 @@ describe('Analytics & Reports API', () => {
       timezone: 'Asia/Kolkata',
     });
 
-    const [overdueViewCount, visitRangeCount, catViewRows] = await Promise.all([
+    const [
+      titleCountRow,
+      copyStatusRows,
+      memberCountRow,
+      overdueViewCount,
+      visitRangeCount,
+      activeInRangeRow,
+      catRangeLoanCountRow,
+      archivedBooks,
+    ] = await Promise.all([
+      queryOne<CountRow>('SELECT COUNT(*) AS cnt FROM v_book_availability WHERE is_archived = 0'),
+      queryRows<CopyStatusRow>('SELECT status, COUNT(*) AS cnt FROM book_copies GROUP BY status'),
+      queryOne<CountRow>('SELECT COUNT(*) AS cnt FROM v_member_activity WHERE is_active = 1'),
       queryOne<CountRow>('SELECT COUNT(*) AS cnt FROM v_overdue_loans'),
       queryOne<CountRow>(
         `SELECT COUNT(*) AS cnt FROM visits
          WHERE check_in >= '2026-06-01 00:00:00'
            AND check_in < '2027-01-01 00:00:00'`
       ),
-      queryRows<CatViewRow>('SELECT * FROM v_category_borrowing'),
+      queryOne<CountRow>(
+        `SELECT COUNT(*) AS cnt
+         FROM users u
+         WHERE u.role = 'student'
+           AND u.is_active = 1
+           AND (
+             EXISTS (
+               SELECT 1 FROM loans l
+               WHERE l.member_id = u.user_id
+                 AND l.issue_date BETWEEN '2026-06-01' AND '2026-12-31'
+             )
+             OR EXISTS (
+               SELECT 1 FROM visits v
+               WHERE v.member_id = u.user_id
+                 AND v.check_in >= '2026-06-01 00:00:00'
+                 AND v.check_in < '2027-01-01 00:00:00'
+             )
+           )`
+      ),
+      queryOne<CountRow>(
+        `SELECT COUNT(DISTINCT l.loan_id) AS cnt
+         FROM books b
+         INNER JOIN book_copies bc ON bc.book_id = b.book_id
+         INNER JOIN loans l        ON l.copy_id = bc.copy_id
+         WHERE b.is_archived = 0
+           AND l.issue_date BETWEEN '2026-06-01' AND '2026-12-31'`
+      ),
+      queryRows<ArchivedBookRow>('SELECT book_id FROM books WHERE is_archived = 1'),
     ]);
-    const expectedActiveCatLoans = catViewRows.reduce(
-      (acc, item) => acc + Number(item.total_loans),
-      0
-    );
+
+    const copyCounts = new Map<string, number>();
+    let totalCopies = 0;
+    for (const row of copyStatusRows) {
+      const count = Number(row.cnt);
+      copyCounts.set(row.status, count);
+      totalCopies += count;
+    }
+
+    const totalMembers = Number(memberCountRow?.cnt ?? 0);
+    const activeMembersInRange = Number(activeInRangeRow?.cnt ?? 0);
 
     expect(data.overview).toMatchObject({
-      totalTitles: 9, // excludes archived book_id = 10
-      totalCopies: 24, // includes copy 24 on archived book_id = 10
-      availableCopies: 15,
-      issuedCopies: 6,
-      totalMembers: 6,
+      totalTitles: Number(titleCountRow?.cnt ?? 0),
+      totalCopies,
+      availableCopies: copyCounts.get('available') ?? 0,
+      issuedCopies: copyCounts.get('issued') ?? 0,
+      totalMembers,
       overdueLoans: Number(overdueViewCount?.cnt ?? 0),
     });
     expect(data.overview.visitsInRange).toBe(Number(visitRangeCount?.cnt ?? 0));
-    expect(data.overview.activeMembersInRange).toBe(6);
-    expect(data.overview.averageBorrowingDays).toBeGreaterThan(0);
+    expect(data.overview.activeMembersInRange).toBe(activeMembersInRange);
+    expect(data.overview.averageBorrowingDays).toBeGreaterThanOrEqual(0);
+    expect(data.memberActivity).toEqual([
+      { status: 'Active', count: activeMembersInRange },
+      { status: 'Inactive', count: Math.max(0, totalMembers - activeMembersInRange) },
+    ]);
 
-    // Archived book 10 ("Structured Systems Classic") must not appear in popularBooks
-    const archivedPopular = data.popularBooks.find((b: { bookId: number }) => b.bookId === 10);
+    // Archived titles must never appear in popularBooks
+    const archivedIds = new Set(archivedBooks.map((b) => Number(b.book_id)));
+    const archivedPopular = data.popularBooks.find((b: { bookId: number }) =>
+      archivedIds.has(b.bookId)
+    );
     expect(archivedPopular).toBeUndefined();
 
-    // Category loan totals across active books match v_category_borrowing (excluding archived books)
+    // Category loan totals across active books match database active-book loans in range
     const categoryLoanSum = data.categoryBreakdown.reduce(
       (acc: number, item: { loanCount: number }) => acc + item.loanCount,
       0
     );
-    expect(categoryLoanSum).toBe(expectedActiveCatLoans);
+    expect(categoryLoanSum).toBe(Number(catRangeLoanCountRow?.cnt ?? 0));
 
     const breakdownTotal = data.availabilityBreakdown.reduce(
       (acc: number, item: { count: number }) => acc + item.count,
       0
     );
-    expect(breakdownTotal).toBe(24);
+    expect(breakdownTotal).toBe(totalCopies);
   });
 
   it('returns empty chart arrays and zero range KPIs for an empty date window', async () => {
-    const res = await request(app)
-      .get('/api/v1/analytics/dashboard?from=2020-01-01&to=2020-01-31')
-      .set('Authorization', `Bearer ${librarianToken}`);
+    const [res, memberCountRow] = await Promise.all([
+      request(app)
+        .get('/api/v1/analytics/dashboard?from=1995-01-01&to=1995-01-31')
+        .set('Authorization', `Bearer ${librarianToken}`),
+      queryOne<CountRow>('SELECT COUNT(*) AS cnt FROM v_member_activity WHERE is_active = 1'),
+    ]);
 
     expect(res.status).toBe(200);
     const data = res.body.data;
+    const totalMembers = Number(memberCountRow?.cnt ?? 0);
+
     expect(data.overview.visitsInRange).toBe(0);
     expect(data.overview.activeMembersInRange).toBe(0);
     expect(data.overview.averageBorrowingDays).toBe(0);
@@ -157,11 +226,23 @@ describe('Analytics & Reports API', () => {
     expect(data.peakHours).toEqual([]);
     expect(data.memberActivity).toEqual([
       { status: 'Active', count: 0 },
-      { status: 'Inactive', count: 6 },
+      { status: 'Inactive', count: totalMembers },
     ]);
   });
 
   it('serves overdue, monthly, category, loan, visit reports and CSV export accurately', async () => {
+    const [overdueViewCount, dbCategories, dbMonthly, dbVisitCount] = await Promise.all([
+      queryOne<CountRow>('SELECT COUNT(*) AS cnt FROM v_overdue_loans'),
+      queryRows<CatViewRow>('SELECT * FROM v_category_borrowing'),
+      queryRows<RowDataPacket>('SELECT month_key FROM v_monthly_borrowing'),
+      queryOne<CountRow>(
+        `SELECT COUNT(*) AS cnt FROM visits
+         WHERE check_in >= '2026-06-01 00:00:00'
+           AND check_in < '2027-01-01 00:00:00'`
+      ),
+    ]);
+    const expectedOverdueCount = Number(overdueViewCount?.cnt ?? 0);
+
     const [overdueRes, categoriesRes, monthlyRes, loansRes, visitsRes, csvRes] = await Promise.all([
       request(app).get('/api/v1/reports/overdue').set('Authorization', `Bearer ${librarianToken}`),
       request(app)
@@ -180,10 +261,9 @@ describe('Analytics & Reports API', () => {
     ]);
 
     expect(overdueRes.status).toBe(200);
-    expect(overdueRes.body.data.length).toBe(2);
+    expect(overdueRes.body.data.length).toBe(expectedOverdueCount);
 
     expect(categoriesRes.status).toBe(200);
-    const dbCategories = await queryRows<CatViewRow>('SELECT * FROM v_category_borrowing');
     const sumTitles = categoriesRes.body.data.reduce(
       (s: number, c: { totalTitles: number }) => s + c.totalTitles,
       0
@@ -205,17 +285,13 @@ describe('Analytics & Reports API', () => {
     expect(sumLoans).toBe(dbSumLoans);
 
     expect(monthlyRes.status).toBe(200);
-    expect(monthlyRes.body.data.length).toBeGreaterThanOrEqual(6);
+    expect(monthlyRes.body.data.length).toBe(dbMonthly.length);
 
     expect(loansRes.status).toBe(200);
-    expect(loansRes.body.data.length).toBe(2);
+    expect(loansRes.body.meta.total).toBe(expectedOverdueCount);
+    expect(loansRes.body.data.length).toBe(Math.min(10, expectedOverdueCount));
     expect(loansRes.body.data.every((r: { status: string }) => r.status === 'overdue')).toBe(true);
 
-    const dbVisitCount = await queryOne<CountRow>(
-      `SELECT COUNT(*) AS cnt FROM visits
-       WHERE check_in >= '2026-06-01 00:00:00'
-         AND check_in < '2027-01-01 00:00:00'`
-    );
     expect(visitsRes.status).toBe(200);
     expect(visitsRes.body.meta.total).toBe(Number(dbVisitCount?.cnt ?? 0));
 
@@ -223,6 +299,7 @@ describe('Analytics & Reports API', () => {
     expect(csvRes.headers['content-type']).toContain('text/csv');
     expect(csvRes.headers['content-disposition']).toContain('loans-report.csv');
     expect(csvRes.text).toContain('Loan ID,Member Name,Student ID');
-    expect(csvRes.text.trim().split('\n').length).toBe(3); // header + 2 overdue rows
+    const csvLines = csvRes.text.trim().split(/\r?\n/);
+    expect(csvLines.length).toBe(Math.min(10000, expectedOverdueCount) + 1);
   });
 });

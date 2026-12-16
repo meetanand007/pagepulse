@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { ErrorState, LoadingState } from '../../components/ui/StateViews';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/StateViews';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../../lib/api';
@@ -96,16 +96,18 @@ export function TaxonomyPage() {
     <div className="space-y-6">
       <PageHeader
         title="Categories & Authors"
-        description="Manage subject classifications and book authors. Only admins may delete unreferenced categories."
+        description="Maintain classification subjects and standardized author names across the catalogue."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Categories */}
-        <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
+        <section className="pp-card p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-ink">Categories</h2>
-              <p className="text-xs text-muted">Referenced categories cannot be deleted</p>
+              <h2 className="pp-section-title">Book Categories</h2>
+              <p className="pp-supporting text-xs">
+                Admin can delete unused categories with zero linked titles.
+              </p>
             </div>
             <button
               type="button"
@@ -114,72 +116,76 @@ export function TaxonomyPage() {
                 setCatDesc('');
                 setCatModal({ open: true, editing: null });
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover"
+              className="pp-btn pp-btn-primary px-3 py-1.5 text-xs"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add Category
             </button>
           </div>
 
-          {categoriesQuery.isLoading ? <LoadingState rows={4} /> : null}
-          {categoriesQuery.isError ? (
-            <ErrorState message="Failed to load categories" onRetry={() => void categoriesQuery.refetch()} />
-          ) : null}
-
-          {categoriesQuery.data ? (
-            <ul className="divide-y divide-line">
+          {categoriesQuery.isLoading ? (
+            <LoadingState rows={4} />
+          ) : categoriesQuery.isError ? (
+            <ErrorState
+              message="Failed to load categories"
+              onRetry={() => void categoriesQuery.refetch()}
+            />
+          ) : !categoriesQuery.data || categoriesQuery.data.length === 0 ? (
+            <EmptyState title="No categories defined" />
+          ) : (
+            <ul className="divide-y divide-border">
               {categoriesQuery.data.map((cat) => (
-                <li key={cat.categoryId} className="flex items-start justify-between gap-3 py-3">
-                  <div>
+                <li
+                  key={cat.categoryId}
+                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-ink">{cat.categoryName}</span>
-                      <StatusBadge tone="neutral">{cat.bookCount} books</StatusBadge>
+                      <span className="truncate font-semibold text-ink">{cat.categoryName}</span>
+                      <StatusBadge tone="neutral">{cat.bookCount ?? 0} books</StatusBadge>
                     </div>
                     {cat.description ? (
-                      <p className="mt-0.5 text-xs text-muted">{cat.description}</p>
+                      <p className="mt-1 text-xs text-ink-secondary">{cat.description}</p>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      title="Edit category"
                       onClick={() => {
                         setCatName(cat.categoryName);
                         setCatDesc(cat.description ?? '');
                         setCatModal({ open: true, editing: cat });
                       }}
-                      className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-ink"
+                      aria-label={`Edit ${cat.categoryName}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-surface-hover hover:text-ink"
                     >
-                      <Pencil className="h-4 w-4" />
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    {isAdmin ? (
+                    {isAdmin && (cat.bookCount ?? 0) === 0 ? (
                       <button
                         type="button"
-                        disabled={cat.bookCount > 0}
-                        title={
-                          cat.bookCount > 0
-                            ? 'Referenced by existing books'
-                            : 'Delete unreferenced category'
-                        }
                         onClick={() => setDeleteCatTarget(cat)}
-                        className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+                        aria-label={`Delete ${cat.categoryName}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-danger-subtle hover:text-danger"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     ) : null}
                   </div>
                 </li>
               ))}
             </ul>
-          ) : null}
+          )}
         </section>
 
         {/* Authors */}
-        <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
+        <section className="pp-card p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-ink">Authors</h2>
-              <p className="text-xs text-muted">Linked via M:N book_authors records</p>
+              <h2 className="pp-section-title">Authors</h2>
+              <p className="pp-supporting text-xs">
+                Standardized bibliographic author entries.
+              </p>
             </div>
             <button
               type="button"
@@ -187,49 +193,56 @@ export function TaxonomyPage() {
                 setAuthorName('');
                 setAuthorModal({ open: true, editing: null });
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover"
+              className="pp-btn pp-btn-primary px-3 py-1.5 text-xs"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add Author
             </button>
           </div>
 
-          {authorsQuery.isLoading ? <LoadingState rows={4} /> : null}
-          {authorsQuery.isError ? (
-            <ErrorState message="Failed to load authors" onRetry={() => void authorsQuery.refetch()} />
-          ) : null}
-
-          {authorsQuery.data ? (
-            <ul className="divide-y divide-line">
+          {authorsQuery.isLoading ? (
+            <LoadingState rows={4} />
+          ) : authorsQuery.isError ? (
+            <ErrorState
+              message="Failed to load authors"
+              onRetry={() => void authorsQuery.refetch()}
+            />
+          ) : !authorsQuery.data || authorsQuery.data.length === 0 ? (
+            <EmptyState title="No authors defined" />
+          ) : (
+            <ul className="divide-y divide-border">
               {authorsQuery.data.map((author) => (
-                <li key={author.authorId} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-ink">{author.authorName}</span>
-                    <StatusBadge tone="neutral">{author.bookCount} titles</StatusBadge>
+                <li
+                  key={author.authorId}
+                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-semibold text-ink">{author.authorName}</span>
+                    <StatusBadge tone="neutral">{author.bookCount ?? 0} books</StatusBadge>
                   </div>
                   <button
                     type="button"
-                    title="Edit author"
                     onClick={() => {
                       setAuthorName(author.authorName);
                       setAuthorModal({ open: true, editing: author });
                     }}
-                    className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-ink"
+                    aria-label={`Edit ${author.authorName}`}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors duration-fast hover:bg-surface-hover hover:text-ink"
                   >
-                    <Pencil className="h-4 w-4" />
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </li>
               ))}
             </ul>
-          ) : null}
+          )}
         </section>
       </div>
 
-      {/* Category Modal */}
+      {/* Category modal */}
       <Modal
         open={catModal.open}
-        title={catModal.editing ? 'Edit Category' : 'Add Category'}
         onClose={() => setCatModal({ open: false, editing: null })}
+        title={catModal.editing ? 'Edit Category' : 'Add Category'}
       >
         <form
           onSubmit={(e) => {
@@ -239,49 +252,54 @@ export function TaxonomyPage() {
           className="space-y-4"
         >
           <div>
-            <label className="block text-xs font-medium text-ink">Category Name</label>
+            <label htmlFor="cat-name" className="pp-label mb-1.5 block">
+              Category Name
+            </label>
             <input
-              type="text"
+              id="cat-name"
               required
               minLength={2}
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+              className="pp-input"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-ink">Description</label>
+            <label htmlFor="cat-desc" className="pp-label mb-1.5 block">
+              Description
+            </label>
             <textarea
+              id="cat-desc"
               rows={3}
               value={catDesc}
               onChange={(e) => setCatDesc(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+              className="pp-input min-h-[84px]"
             />
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2.5 border-t border-border pt-4">
             <button
               type="button"
               onClick={() => setCatModal({ open: false, editing: null })}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink"
+              className="pp-btn pp-btn-secondary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saveCategoryMutation.isPending}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              {saveCategoryMutation.isPending ? 'Saving...' : 'Save'}
+              {saveCategoryMutation.isPending ? 'Saving…' : 'Save Category'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Author Modal */}
+      {/* Author modal */}
       <Modal
         open={authorModal.open}
-        title={authorModal.editing ? 'Edit Author' : 'Add Author'}
         onClose={() => setAuthorModal({ open: false, editing: null })}
+        title={authorModal.editing ? 'Edit Author' : 'Add Author'}
       >
         <form
           onSubmit={(e) => {
@@ -291,30 +309,32 @@ export function TaxonomyPage() {
           className="space-y-4"
         >
           <div>
-            <label className="block text-xs font-medium text-ink">Author Name</label>
+            <label htmlFor="author-name" className="pp-label mb-1.5 block">
+              Author Name
+            </label>
             <input
-              type="text"
+              id="author-name"
               required
               minLength={2}
               value={authorName}
               onChange={(e) => setAuthorName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+              className="pp-input"
             />
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2.5 border-t border-border pt-4">
             <button
               type="button"
               onClick={() => setAuthorModal({ open: false, editing: null })}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink"
+              className="pp-btn pp-btn-secondary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saveAuthorMutation.isPending}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              {saveAuthorMutation.isPending ? 'Saving...' : 'Save'}
+              {saveAuthorMutation.isPending ? 'Saving…' : 'Save Author'}
             </button>
           </div>
         </form>
@@ -322,13 +342,15 @@ export function TaxonomyPage() {
 
       <ConfirmDialog
         open={Boolean(deleteCatTarget)}
-        title="Delete Category?"
-        message={`Permanently delete "${deleteCatTarget?.categoryName}"? This is only permitted when zero books reference it.`}
+        title="Delete Empty Category?"
+        message={`Permanently delete category "${deleteCatTarget?.categoryName}"?`}
         confirmLabel="Delete"
         destructive
         isPending={deleteCategoryMutation.isPending}
-        onConfirm={() => deleteCatTarget && deleteCategoryMutation.mutate(deleteCatTarget.categoryId)}
         onClose={() => setDeleteCatTarget(null)}
+        onConfirm={() => {
+          if (deleteCatTarget) deleteCategoryMutation.mutate(deleteCatTarget.categoryId);
+        }}
       />
     </div>
   );

@@ -42,15 +42,18 @@ export function MembersPage() {
   });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Student Members"
-        description="Search student directory, inspect borrowing quotas (max 3 active), and toggle membership status."
+        description="Search the student directory, monitor active borrowing quotas (max 3 active loans), and manage membership status."
       />
 
-      <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-4">
+      <div className="pp-card grid gap-3 p-4 sm:grid-cols-4">
         <div className="relative sm:col-span-2">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={search}
@@ -59,7 +62,8 @@ export function MembersPage() {
               setPage(1);
             }}
             placeholder="Search name, student ID, or email..."
-            className="w-full rounded-lg border border-line py-2 pl-9 pr-3 text-sm focus:border-brand focus:outline-none"
+            aria-label="Search members"
+            className="pp-input pl-9"
           />
         </div>
         <input
@@ -70,7 +74,8 @@ export function MembersPage() {
             setPage(1);
           }}
           placeholder="Filter department..."
-          className="rounded-lg border border-line px-3 py-2 text-sm"
+          aria-label="Filter by department"
+          className="pp-input"
         />
         <select
           aria-label="Filter active status"
@@ -79,7 +84,7 @@ export function MembersPage() {
             setIsActive(e.target.value);
             setPage(1);
           }}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+          className="pp-input"
         >
           <option value="">All Statuses</option>
           <option value="true">Active Only</option>
@@ -87,106 +92,136 @@ export function MembersPage() {
         </select>
       </div>
 
-      {membersQuery.isLoading ? <LoadingState rows={5} /> : null}
-      {membersQuery.isError ? (
+      {membersQuery.isLoading ? (
+        <LoadingState rows={5} />
+      ) : membersQuery.isError ? (
         <ErrorState
           message={
             membersQuery.error instanceof Error ? membersQuery.error.message : 'Failed to load members'
           }
           onRetry={() => void membersQuery.refetch()}
         />
-      ) : null}
-
-      {membersQuery.data ? (
-        membersQuery.data.data.length === 0 ? (
-          <EmptyState title="No matching members" />
-        ) : (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase text-muted">
-                    <th className="py-3 pr-4">Student</th>
-                    <th className="py-3 pr-4">Student ID</th>
-                    <th className="py-3 pr-4">Department</th>
-                    <th className="py-3 pr-4">Active Loans</th>
-                    <th className="py-3 pr-4">Overdue</th>
-                    <th className="py-3 pr-4">Status</th>
-                    <th className="py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {membersQuery.data.data.map((m) => (
-                    <tr key={m.memberId} className="hover:bg-slate-50/70">
-                      <td className="py-3 pr-4">
+      ) : !membersQuery.data || membersQuery.data.data.length === 0 ? (
+        <EmptyState
+          title="No members match your filters"
+          description="Try clearing search terms, department filters, or status filters."
+        />
+      ) : (
+        <div className="pp-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-border text-sm">
+              <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                <tr>
+                  <th className="px-4 py-3">Member</th>
+                  <th className="px-4 py-3">Student ID &amp; Dept</th>
+                  <th className="px-4 py-3">Loan Quota</th>
+                  <th className="px-4 py-3">Overdue</th>
+                  <th className="px-4 py-3 text-right">Visits</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-surface-elevated">
+                {membersQuery.data.data.map((m) => {
+                  const pct = Math.min(100, Math.round((m.activeLoans / 3) * 100));
+                  return (
+                    <tr
+                      key={m.memberId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="px-4 py-3.5">
                         <Link
                           to={`/staff/members/${m.memberId}`}
-                          className="font-semibold text-ink hover:text-brand"
+                          className="font-semibold text-ink hover:underline"
                         >
                           {m.fullName}
                         </Link>
-                        <p className="text-xs text-muted">{m.email}</p>
+                        <p className="text-xs text-ink-secondary">{m.email}</p>
                       </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-ink">{m.studentId}</td>
-                      <td className="py-3 pr-4 text-xs text-muted">{m.department || '—'}</td>
-                      <td className="py-3 pr-4 tabular-nums text-xs font-semibold text-ink">
-                        {m.activeLoans} / 3
+                      <td className="px-4 py-3.5">
+                        <p className="font-mono text-xs font-semibold text-ink">
+                          {m.studentId ?? '—'}
+                        </p>
+                        <p className="text-xs text-ink-secondary">{m.department || '—'}</p>
                       </td>
-                      <td className="py-3 pr-4">
+                      <td className="px-4 py-3.5">
+                        <div className="w-28 space-y-1">
+                          <div className="flex items-center justify-between text-xs tabular-nums">
+                            <span className="font-semibold text-ink">{m.activeLoans} / 3</span>
+                            <span className="text-ink-secondary">{m.remainingLoanQuota} left</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                            <div
+                              className={`h-full rounded-full ${
+                                m.activeLoans >= 3 ? 'bg-warning' : 'bg-accent'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums">
                         {m.overdueLoans > 0 ? (
                           <StatusBadge tone="danger">{m.overdueLoans} Overdue</StatusBadge>
                         ) : (
-                          <StatusBadge tone="neutral">0</StatusBadge>
+                          <span className="text-xs text-ink-secondary">0</span>
                         )}
                       </td>
-                      <td className="py-3 pr-4">
+                      <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-ink">
+                        {m.totalVisits}
+                      </td>
+                      <td className="px-4 py-3.5">
                         {m.isActive ? (
                           <StatusBadge tone="success">Active</StatusBadge>
                         ) : (
                           <StatusBadge tone="neutral">Inactive</StatusBadge>
                         )}
                       </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="flex items-center justify-end gap-2">
                           <Link
                             to={`/staff/members/${m.memberId}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-slate-50"
+                            className="pp-btn pp-btn-secondary px-2.5 py-1 text-xs"
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                            Detail
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            Inspect
                           </Link>
                           <button
                             type="button"
                             onClick={() => setToggleTarget(m)}
-                            className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-slate-50"
+                            className="pp-btn pp-btn-secondary px-2.5 py-1 text-xs"
                           >
                             {m.isActive ? 'Deactivate' : 'Activate'}
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-3">
             <Pagination meta={membersQuery.data.meta} onPageChange={setPage} />
           </div>
-        )
-      ) : null}
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(toggleTarget)}
-        title={toggleTarget?.isActive ? 'Deactivate Student?' : 'Activate Student?'}
+        title={toggleTarget?.isActive ? 'Deactivate Member?' : 'Activate Member?'}
         message={
           toggleTarget?.isActive
-            ? `Deactivate ${toggleTarget.fullName}? Historical loans and visits remain preserved, and future borrowing/login will be blocked.`
-            : `Reactivate ${toggleTarget?.fullName}'s library access?`
+            ? `Suspend borrowing and check-in privileges for ${toggleTarget.fullName}?`
+            : `Restore borrowing and check-in access for ${toggleTarget?.fullName}?`
         }
         confirmLabel={toggleTarget?.isActive ? 'Deactivate' : 'Activate'}
         destructive={Boolean(toggleTarget?.isActive)}
         isPending={statusMutation.isPending}
-        onConfirm={() => toggleTarget && statusMutation.mutate(toggleTarget)}
         onClose={() => setToggleTarget(null)}
+        onConfirm={() => {
+          if (toggleTarget) statusMutation.mutate(toggleTarget);
+        }}
       />
     </div>
   );

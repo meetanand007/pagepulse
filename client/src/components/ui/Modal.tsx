@@ -1,45 +1,130 @@
 import { X } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
+  sm: 'max-w-md',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+};
 
 export function Modal({
   open,
   title,
   onClose,
+  size = 'md',
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  size?: 'sm' | 'md' | 'lg';
   children: ReactNode;
 }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    // Move focus into the dialog after mount
+    const focusTimer = window.setTimeout(() => {
+      const container = dialogRef.current;
+      if (!container) return;
+      const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (firstFocusable ?? closeButtonRef.current)?.focus();
+    }, 0);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const container = dialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => {
+          if (el.closest('[hidden], [inert]')) return false;
+          const style = window.getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        });
+
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+
+        if (e.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !container.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousFocusRef.current?.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-surface p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between gap-4 border-b border-line pb-3">
-          <h2 className="text-lg font-bold text-ink">{title}</h2>
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        ref={dialogRef}
+        className={`pp-card-elevated pp-modal-enter relative z-10 max-h-[90dvh] w-full ${SIZE_CLASSES[size]} overflow-y-auto overscroll-contain p-6`}
+      >
+        <div className="mb-4 flex items-center justify-between gap-4 border-b border-line pb-3.5">
+          <h2 id={titleId} className="pp-section-title">
+            {title}
+          </h2>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1 text-muted hover:bg-slate-100 hover:text-ink"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         {children}
@@ -68,14 +153,14 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   return (
-    <Modal open={open} title={title} onClose={onClose}>
-      <p className="text-sm text-muted">{message}</p>
-      <div className="mt-6 flex justify-end gap-2">
+    <Modal open={open} title={title} size="sm" onClose={onClose}>
+      <p className="pp-supporting text-sm">{message}</p>
+      <div className="mt-6 flex flex-wrap justify-end gap-2.5">
         <button
           type="button"
           onClick={onClose}
           disabled={isPending}
-          className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-slate-50"
+          className="pp-btn pp-btn-secondary min-h-[40px] px-4 py-2 text-sm"
         >
           Cancel
         </button>
@@ -83,8 +168,10 @@ export function ConfirmDialog({
           type="button"
           disabled={isPending}
           onClick={onConfirm}
-          className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
-            destructive ? 'bg-danger hover:bg-red-800' : 'bg-brand hover:bg-brand-hover'
+          className={`pp-btn min-h-[40px] px-4 py-2 text-sm ${
+            destructive
+              ? 'bg-danger text-danger-contrast hover:opacity-90'
+              : 'pp-btn-primary'
           }`}
         >
           {isPending ? 'Processing...' : confirmLabel}

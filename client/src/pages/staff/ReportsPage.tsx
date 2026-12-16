@@ -98,28 +98,28 @@ export function ReportsPage() {
         })}`,
         `pagepulse-loans-${range.from}-to-${range.to}.csv`
       );
-      toast.success('Loans CSV exported');
+      toast.success('Loans CSV report downloaded');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to export CSV');
+      toast.error(err instanceof ApiError ? err.message : 'Unable to export CSV');
     } finally {
       setExporting(false);
     }
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
-        title="Library Reports & CSV Export"
-        description="Structured SQL and view-backed operational tables with filtered CSV export."
+        title="Operational Reports & CSV Exports"
+        description="Live read-only SQL view and table reports for circulation, overdue accounts, category demand, and reading-room visits."
         actions={
           <button
             type="button"
             disabled={exporting || invalidRange}
             onClick={() => void handleExportCsv()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+            className="pp-btn pp-btn-primary"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {exporting ? 'Exporting...' : 'Export Loans CSV'}
+            {exporting ? 'Exporting…' : 'Export Loans CSV'}
           </button>
         }
       />
@@ -137,50 +137,57 @@ export function ReportsPage() {
       {invalidRange ? (
         <ErrorState
           title="Invalid date range"
-          message="From date must be earlier than or equal to To date."
+          message="Ensure the From date is earlier than or equal to the To date."
         />
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="tablist"
+          aria-label="Report dataset"
+          className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-1 sm:rounded-full"
+        >
           {(
             [
-              ['loans', 'Loans Report'],
-              ['overdue', 'Overdue Report'],
-              ['monthly', 'Monthly Summary'],
-              ['categories', 'Category Breakdown'],
-              ['visits', 'Visits Log'],
+              { id: 'loans', label: 'Loan History' },
+              { id: 'overdue', label: 'Overdue Items' },
+              { id: 'monthly', label: 'Monthly Summary' },
+              { id: 'categories', label: 'Category Metrics' },
+              { id: 'visits', label: 'Visit Logs' },
             ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setTab(id);
-                setPage(1);
-              }}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
-                tab === id
-                  ? 'bg-navy text-white'
-                  : 'border border-line bg-surface text-muted hover:text-ink'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab(item.id);
+                  setPage(1);
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-fast ${
+                  active ? 'bg-accent text-accent-contrast' : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
         {tab === 'loans' ? (
           <select
-            aria-label="Filter loan report status"
+            aria-label="Filter loan status for report and CSV"
             value={loanStatus}
             onChange={(e) => {
               setLoanStatus(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink"
+            className="pp-input w-full sm:w-48"
           >
-            <option value="">All Statuses</option>
+            <option value="">All Loan Statuses</option>
             <option value="active">Active</option>
             <option value="overdue">Overdue</option>
             <option value="returned">Returned</option>
@@ -188,58 +195,62 @@ export function ReportsPage() {
         ) : null}
       </div>
 
-      {/* Loans Tab */}
+      {/* Loans Report */}
       {tab === 'loans' ? (
         loansReport.isLoading ? (
           <LoadingState rows={5} />
         ) : loansReport.isError ? (
           <ErrorState
-            message={loansReport.error instanceof Error ? loansReport.error.message : 'Failed to load'}
+            message={
+              loansReport.error instanceof Error ? loansReport.error.message : 'Failed to load loans report'
+            }
             onRetry={() => void loansReport.refetch()}
           />
-        ) : loansReport.data && loansReport.data.data.length === 0 ? (
-          <EmptyState title="No data for selected period" />
-        ) : loansReport.data ? (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+        ) : !loansReport.data || loansReport.data.data.length === 0 ? (
+          <EmptyState title="No loans in selected range" />
+        ) : (
+          <div className="pp-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line uppercase text-muted">
-                    <th className="py-2.5 pr-3">ID</th>
-                    <th className="py-2.5 pr-3">Member</th>
-                    <th className="py-2.5 pr-3">Title &amp; ISBN</th>
-                    <th className="py-2.5 pr-3">Accession</th>
-                    <th className="py-2.5 pr-3">Issued</th>
-                    <th className="py-2.5 pr-3">Due</th>
-                    <th className="py-2.5 pr-3">Returned</th>
-                    <th className="py-2.5">Status</th>
+              <table className="min-w-full divide-y divide-border text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <tr>
+                    <th className="whitespace-nowrap px-4 py-3">Accession #</th>
+                    <th className="px-4 py-3">Book Title</th>
+                    <th className="px-4 py-3">Borrower</th>
+                    <th className="whitespace-nowrap px-4 py-3">Issue Date</th>
+                    <th className="whitespace-nowrap px-4 py-3">Due Date</th>
+                    <th className="px-4 py-3">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-border bg-surface-elevated">
                   {loansReport.data.data.map((row) => (
-                    <tr key={row.loanId}>
-                      <td className="py-2.5 pr-3 tabular-nums">#{row.loanId}</td>
-                      <td className="py-2.5 pr-3">
-                        <span className="font-semibold text-ink">{row.memberName}</span>
-                        <span className="block text-muted">{row.studentId}</span>
+                    <tr
+                      key={row.loanId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-ink">
+                        {row.accessionNumber}
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <span className="font-medium text-ink">{row.title}</span>
-                        <span className="block text-muted">{row.isbn}</span>
+                      <td className="px-4 py-3 font-medium text-ink">{row.title}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-ink">{row.memberName}</p>
+                        <p className="font-mono text-xs text-ink-secondary">
+                          {row.studentId ?? '—'}
+                        </p>
                       </td>
-                      <td className="py-2.5 pr-3 font-mono">{row.accessionNumber}</td>
-                      <td className="py-2.5 pr-3 tabular-nums">{row.issueDate}</td>
-                      <td className="py-2.5 pr-3 tabular-nums">{row.dueDate}</td>
-                      <td className="py-2.5 pr-3 tabular-nums text-muted">
-                        {row.returnedAt ? row.returnedAt.slice(0, 10) : '—'}
+                      <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-secondary">
+                        {row.issueDate}
                       </td>
-                      <td className="py-2.5">
-                        {row.status === 'overdue' ? (
-                          <StatusBadge tone="danger">Overdue {row.daysOverdue}d</StatusBadge>
-                        ) : row.status === 'active' ? (
-                          <StatusBadge tone="success">Active</StatusBadge>
-                        ) : (
+                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold tabular-nums text-ink">
+                        {row.dueDate}
+                      </td>
+                      <td className="px-4 py-3">
+                        {row.status === 'returned' ? (
                           <StatusBadge tone="neutral">Returned</StatusBadge>
+                        ) : row.status === 'overdue' ? (
+                          <StatusBadge tone="danger">Overdue ({row.daysOverdue}d)</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="success">Active</StatusBadge>
                         )}
                       </td>
                     </tr>
@@ -247,120 +258,163 @@ export function ReportsPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination meta={loansReport.data.meta} onPageChange={setPage} />
+            <div className="px-4 py-3">
+              <Pagination meta={loansReport.data.meta} onPageChange={setPage} />
+            </div>
           </div>
-        ) : null
+        )
       ) : null}
 
-      {/* Overdue Tab */}
+      {/* Overdue Report */}
       {tab === 'overdue' ? (
         overdueReport.isLoading ? (
-          <LoadingState rows={4} />
+          <LoadingState rows={5} />
         ) : overdueReport.isError ? (
           <ErrorState
             message={
-              overdueReport.error instanceof Error ? overdueReport.error.message : 'Failed to load'
+              overdueReport.error instanceof Error
+                ? overdueReport.error.message
+                : 'Failed to load overdue items'
             }
             onRetry={() => void overdueReport.refetch()}
           />
-        ) : overdueReport.data && overdueReport.data.data.length === 0 ? (
-          <EmptyState title="No overdue loans" />
-        ) : overdueReport.data ? (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+        ) : !overdueReport.data || overdueReport.data.data.length === 0 ? (
+          <EmptyState
+            title="Zero overdue loans"
+            description="All issued library copies are currently within their due dates."
+          />
+        ) : (
+          <div className="pp-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line uppercase text-muted">
-                    <th className="py-2.5 pr-3">Accession</th>
-                    <th className="py-2.5 pr-3">Title</th>
-                    <th className="py-2.5 pr-3">Borrower</th>
-                    <th className="py-2.5 pr-3">Due Date</th>
-                    <th className="py-2.5">Days Overdue</th>
+              <table className="min-w-full divide-y divide-border text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-3">Accession #</th>
+                    <th className="px-4 py-3">Book Title</th>
+                    <th className="px-4 py-3">Borrower</th>
+                    <th className="px-4 py-3">Due Date</th>
+                    <th className="px-4 py-3 text-right">Days Overdue</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-border bg-surface-elevated">
                   {overdueReport.data.data.map((row) => (
-                    <tr key={row.loanId}>
-                      <td className="py-2.5 pr-3 font-mono font-semibold">{row.accessionNumber}</td>
-                      <td className="py-2.5 pr-3 font-medium text-ink">{row.title}</td>
-                      <td className="py-2.5 pr-3">
-                        {row.memberName} ({row.memberStudentId})
+                    <tr
+                      key={row.loanId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-ink">
+                        {row.accessionNumber}
                       </td>
-                      <td className="py-2.5 pr-3 tabular-nums">{row.dueDate}</td>
-                      <td className="py-2.5">
-                        <StatusBadge tone="danger">{row.daysOverdue} days</StatusBadge>
+                      <td className="px-4 py-3 font-medium text-ink">{row.title}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-ink">{row.memberName}</p>
+                        <p className="font-mono text-xs text-ink-secondary">
+                          {row.memberStudentId ?? '—'}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-xs tabular-nums text-ink-secondary">
+                        {row.dueDate}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <StatusBadge tone="danger">{row.daysOverdue}d overdue</StatusBadge>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Pagination meta={overdueReport.data.meta} onPageChange={setPage} />
+            <div className="px-4 py-3">
+              <Pagination meta={overdueReport.data.meta} onPageChange={setPage} />
+            </div>
           </div>
-        ) : null
+        )
       ) : null}
 
-      {/* Monthly Tab */}
+      {/* Monthly Summary */}
       {tab === 'monthly' ? (
         monthlyReport.isLoading ? (
-          <LoadingState rows={4} />
-        ) : monthlyReport.data && monthlyReport.data.length === 0 ? (
-          <EmptyState title="No data for selected period" />
-        ) : monthlyReport.data ? (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <LoadingState rows={5} />
+        ) : monthlyReport.isError ? (
+          <ErrorState
+            message="Failed to load monthly summary"
+            onRetry={() => void monthlyReport.refetch()}
+          />
+        ) : !monthlyReport.data || monthlyReport.data.length === 0 ? (
+          <EmptyState title="No monthly circulation data in selected range" />
+        ) : (
+          <div className="pp-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line uppercase text-muted">
-                    <th className="py-2.5 pr-3">Month</th>
-                    <th className="py-2.5 pr-3 text-right">Total Loans</th>
-                    <th className="py-2.5 pr-3 text-right">Returned</th>
-                    <th className="py-2.5 pr-3 text-right">Active</th>
-                    <th className="py-2.5 pr-3 text-right">Unique Borrowers</th>
-                    <th className="py-2.5 text-right">Visits</th>
+              <table className="min-w-full divide-y divide-border text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-3">Month</th>
+                    <th className="px-4 py-3 text-right">Loans Issued</th>
+                    <th className="px-4 py-3 text-right">Returned</th>
+                    <th className="px-4 py-3 text-right">Active</th>
+                    <th className="px-4 py-3 text-right">Unique Borrowers</th>
+                    <th className="px-4 py-3 text-right">Visits</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-border bg-surface-elevated">
                   {monthlyReport.data.map((row) => (
-                    <tr key={row.month}>
-                      <td className="py-2.5 pr-3 font-semibold text-ink">{row.label}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.loanCount}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.returnedCount}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.activeCount}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.uniqueBorrowers}</td>
-                      <td className="py-2.5 text-right tabular-nums">{row.visitCount}</td>
+                    <tr
+                      key={row.month}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="px-4 py-3 font-semibold text-ink">{row.label}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">{row.loanCount}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">
+                        {row.returnedCount}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">
+                        {row.activeCount}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">
+                        {row.uniqueBorrowers}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">{row.visitCount}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
-        ) : null
+        )
       ) : null}
 
-      {/* Categories Tab */}
+      {/* Category Metrics */}
       {tab === 'categories' ? (
         categoriesReport.isLoading ? (
-          <LoadingState rows={4} />
-        ) : categoriesReport.data ? (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <LoadingState rows={5} />
+        ) : categoriesReport.isError ? (
+          <ErrorState
+            message="Failed to load category metrics"
+            onRetry={() => void categoriesReport.refetch()}
+          />
+        ) : !categoriesReport.data || categoriesReport.data.length === 0 ? (
+          <EmptyState title="No category activity in selected range" />
+        ) : (
+          <div className="pp-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line uppercase text-muted">
-                    <th className="py-2.5 pr-3">Category</th>
-                    <th className="py-2.5 pr-3 text-right">Active Titles</th>
-                    <th className="py-2.5 pr-3 text-right">Total Copies (incl. Archived)</th>
-                    <th className="py-2.5 text-right">Loans in Period</th>
+              <table className="min-w-full divide-y divide-border text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3 text-right">Titles</th>
+                    <th className="px-4 py-3 text-right">Physical Copies</th>
+                    <th className="px-4 py-3 text-right">Loans in Range</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-border bg-surface-elevated">
                   {categoriesReport.data.map((row) => (
-                    <tr key={row.categoryId}>
-                      <td className="py-2.5 pr-3 font-semibold text-ink">{row.categoryName}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.totalTitles}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.totalCopies}</td>
-                      <td className="py-2.5 text-right tabular-nums font-semibold text-brand">
+                    <tr
+                      key={row.categoryId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="px-4 py-3 font-semibold text-ink">{row.categoryName}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">{row.totalTitles}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">{row.totalCopies}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-ink">
                         {row.totalLoans}
                       </td>
                     </tr>
@@ -369,38 +423,55 @@ export function ReportsPage() {
               </table>
             </div>
           </div>
-        ) : null
+        )
       ) : null}
 
-      {/* Visits Tab */}
+      {/* Visit Logs */}
       {tab === 'visits' ? (
         visitsReport.isLoading ? (
-          <LoadingState rows={4} />
-        ) : visitsReport.data && visitsReport.data.data.length === 0 ? (
-          <EmptyState title="No data for selected period" />
-        ) : visitsReport.data ? (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <LoadingState rows={5} />
+        ) : visitsReport.isError ? (
+          <ErrorState
+            message="Failed to load visit logs"
+            onRetry={() => void visitsReport.refetch()}
+          />
+        ) : !visitsReport.data || visitsReport.data.data.length === 0 ? (
+          <EmptyState title="No visit logs in selected range" />
+        ) : (
+          <div className="pp-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line uppercase text-muted">
-                    <th className="py-2.5 pr-3">Member</th>
-                    <th className="py-2.5 pr-3">Student ID</th>
-                    <th className="py-2.5 pr-3">Check In</th>
-                    <th className="py-2.5 pr-3">Check Out</th>
-                    <th className="py-2.5 text-right">Duration</th>
+              <table className="min-w-full divide-y divide-border text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-3">Member</th>
+                    <th className="px-4 py-3">Department</th>
+                    <th className="px-4 py-3">Check-In</th>
+                    <th className="px-4 py-3">Check-Out</th>
+                    <th className="px-4 py-3 text-right">Duration</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-border bg-surface-elevated">
                   {visitsReport.data.data.map((row) => (
-                    <tr key={row.visitId}>
-                      <td className="py-2.5 pr-3 font-semibold text-ink">{row.memberName}</td>
-                      <td className="py-2.5 pr-3 font-mono">{row.studentId}</td>
-                      <td className="py-2.5 pr-3 tabular-nums">{row.checkIn}</td>
-                      <td className="py-2.5 pr-3 tabular-nums text-muted">
-                        {row.checkOut || 'Open'}
+                    <tr
+                      key={row.visitId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-ink">{row.memberName}</p>
+                        <p className="font-mono text-xs text-ink-secondary">
+                          {row.studentId ?? '—'}
+                        </p>
                       </td>
-                      <td className="py-2.5 text-right tabular-nums">
+                      <td className="px-4 py-3 text-xs text-ink-secondary">
+                        {row.department || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-xs tabular-nums text-ink">
+                        {new Date(row.checkIn).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-xs tabular-nums text-ink-secondary">
+                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : 'Open'}
+                      </td>
+                      <td className="px-4 py-3 text-right text-xs tabular-nums text-ink">
                         {row.durationMinutes !== null ? `${row.durationMinutes} min` : '—'}
                       </td>
                     </tr>
@@ -408,9 +479,11 @@ export function ReportsPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination meta={visitsReport.data.meta} onPageChange={setPage} />
+            <div className="px-4 py-3">
+              <Pagination meta={visitsReport.data.meta} onPageChange={setPage} />
+            </div>
           </div>
-        ) : null
+        )
       ) : null}
     </div>
   );

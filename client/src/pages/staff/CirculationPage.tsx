@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeftRight, RotateCcw } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, RotateCcw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { EntityPicker } from '../../components/ui/EntityPicker';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
@@ -21,23 +22,16 @@ export function CirculationPage({
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
-  const [selectedMemberId, setSelectedMemberId] = useState<number | ''>('');
-  const [selectedCopyId, setSelectedCopyId] = useState<number | ''>('');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [selectedMember, setSelectedMember] = useState<MemberDto | null>(null);
+  const [selectedCopyId, setSelectedCopyId] = useState<string>('');
   const [issueError, setIssueError] = useState<string | null>(null);
 
   const [returnTarget, setReturnTarget] = useState<LoanDto | null>(null);
-  const [returnCondition, setReturnCondition] = useState<'available' | 'maintenance' | 'lost'>('available');
+  const [returnCondition, setReturnCondition] = useState<'available' | 'maintenance' | 'lost'>(
+    'available'
+  );
   const [renewTarget, setRenewTarget] = useState<LoanDto | null>(null);
-
-  const membersQuery = useQuery({
-    queryKey: ['members', 'for-issue'],
-    queryFn: () => apiGetPaginated<MemberDto>('/members?page=1&limit=100'),
-  });
-
-  const copiesQuery = useQuery({
-    queryKey: ['copies', 'available-for-issue'],
-    queryFn: () => apiGetPaginated<CopyDto>('/copies?status=available&page=1&limit=100'),
-  });
 
   const loansQuery = useQuery({
     queryKey: ['loans', { status: statusFilter, search, page }],
@@ -47,7 +41,6 @@ export function CirculationPage({
       ),
   });
 
-  const selectedMember = membersQuery.data?.data.find((m) => m.memberId === selectedMemberId);
   const issueDuePreview = addDaysYmd(todayKolkataYmd(), 14);
 
   const memberEligibilityError = selectedMember
@@ -120,14 +113,19 @@ export function CirculationPage({
     <div className="space-y-6">
       <PageHeader
         title="Circulation Desk"
-        description="Transactional issue (14 days, max 3 active), return, and staff-only renewals (+7 days, max 2)."
+        description="Transactional issue (14 days, max 3 active), return condition updates, and staff-only renewals (+7 days, max 2)."
       />
 
-      {/* Issue Copy Card */}
-      <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <ArrowLeftRight className="h-5 w-5 text-brand" aria-hidden="true" />
-          <h2 className="text-base font-bold text-ink">Issue Physical Copy</h2>
+      {/* Issue Copy Card — uses searchable paginated EntityPickers to support large datasets */}
+      <section className="pp-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ArrowLeftRight className="h-4 w-4 text-ink" aria-hidden="true" />
+            <h2 className="pp-section-title">Issue Physical Copy</h2>
+          </div>
+          <span className="text-xs text-ink-secondary tabular-nums">
+            Standard 14-day term · Due {issueDuePreview}
+          </span>
         </div>
 
         <form
@@ -143,118 +141,156 @@ export function CirculationPage({
           className="mt-4 grid gap-4 md:grid-cols-12 md:items-end"
         >
           <div className="md:col-span-5">
-            <label htmlFor="issue-member" className="block text-xs font-medium text-ink">
-              Student Member
-            </label>
-            <select
+            <EntityPicker<MemberDto>
               id="issue-member"
+              label="Student Member"
+              placeholder="Search & select student…"
+              searchPlaceholder="Search name, email, or student ID…"
               value={selectedMemberId}
-              onChange={(e) => {
-                setSelectedMemberId(e.target.value ? Number(e.target.value) : '');
+              allowClear
+              queryKeyPrefix={['members', 'picker-circulation']}
+              fetchPage={async ({ search: q, page: p }) => {
+                const res = await apiGetPaginated<MemberDto>(
+                  `/members${buildQuery({ search: q, page: p, limit: 20 })}`
+                );
+                return {
+                  items: res.data,
+                  total: res.meta.total,
+                  totalPages: res.meta.totalPages,
+                };
+              }}
+              mapItem={(m) => ({
+                id: String(m.memberId),
+                primary: m.fullName,
+                secondary: `${m.studentId ?? 'No ID'} · ${m.activeLoans}/3 loans`,
+                badge: !m.isActive ? 'Inactive' : m.overdueLoans > 0 ? 'Overdue' : 'Eligible',
+              })}
+              onSelect={(id, item) => {
+                setSelectedMemberId(id);
+                setSelectedMember(item);
                 setIssueError(null);
               }}
-              className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-            >
-              <option value="">Select student...</option>
-              {membersQuery.data?.data.map((m) => (
-                <option key={m.memberId} value={m.memberId}>
-                  {m.fullName} ({m.studentId}) · {m.activeLoans}/3 loans
-                  {!m.isActive ? ' [Inactive]' : m.overdueLoans > 0 ? ' [Overdue]' : ''}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div className="md:col-span-4">
-            <label htmlFor="issue-copy" className="block text-xs font-medium text-ink">
-              Available Physical Copy
-            </label>
-            <select
+            <EntityPicker<CopyDto>
               id="issue-copy"
+              label="Available Physical Copy"
+              placeholder="Search & select available copy…"
+              searchPlaceholder="Search accession #, title, or ISBN…"
               value={selectedCopyId}
-              onChange={(e) => {
-                setSelectedCopyId(e.target.value ? Number(e.target.value) : '');
+              allowClear
+              queryKeyPrefix={['copies', 'picker-available']}
+              fetchPage={async ({ search: q, page: p }) => {
+                const res = await apiGetPaginated<CopyDto>(
+                  `/copies${buildQuery({ status: 'available', search: q, page: p, limit: 20 })}`
+                );
+                return {
+                  items: res.data,
+                  total: res.meta.total,
+                  totalPages: res.meta.totalPages,
+                };
+              }}
+              mapItem={(c) => ({
+                id: String(c.copyId),
+                primary: `${c.accessionNumber} — ${c.bookTitle}`,
+                secondary: `ISBN ${c.isbn}`,
+                badge: 'Available',
+              })}
+              onSelect={(id) => {
+                setSelectedCopyId(id);
                 setIssueError(null);
               }}
-              className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-            >
-              <option value="">Select available copy...</option>
-              {copiesQuery.data?.data.map((c) => (
-                <option key={c.copyId} value={c.copyId}>
-                  {c.accessionNumber} — {c.bookTitle}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div className="md:col-span-3">
             <button
               type="submit"
               disabled={issueMutation.isPending || !selectedMemberId || !selectedCopyId}
-              className="w-full rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="pp-btn pp-btn-primary w-full min-h-[42px]"
             >
-              {issueMutation.isPending ? 'Issuing...' : `Confirm Issue (Due ${issueDuePreview})`}
+              {issueMutation.isPending ? 'Issuing…' : `Confirm Issue (${issueDuePreview})`}
             </button>
           </div>
         </form>
 
         {memberEligibilityError ? (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-warning-soft px-3.5 py-2 text-xs font-medium text-warning">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {memberEligibilityError}
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-xs font-medium text-warning">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{memberEligibilityError}</span>
           </div>
         ) : null}
 
         {issueError ? (
           <div
             role="alert"
-            className="mt-3 flex items-center gap-2 rounded-lg border border-red-200 bg-danger-soft px-3.5 py-2 text-xs font-medium text-danger"
+            className="mt-3 flex items-center gap-2 rounded-lg border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-xs font-medium text-danger"
           >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {issueError}
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{issueError}</span>
           </div>
         ) : null}
       </section>
 
       {/* Loans Table */}
-      <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
+      <section className="pp-card p-5">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            {(['active', 'overdue', 'returned'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(tab);
-                  setPage(1);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
-                  statusFilter === tab
-                    ? 'bg-brand text-white'
-                    : 'bg-slate-100 text-muted hover:bg-slate-200 hover:text-ink'
-                }`}
-              >
-                {tab} Loans
-              </button>
-            ))}
+          <div
+            role="tablist"
+            aria-label="Loan status filter"
+            className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-1 sm:rounded-full"
+          >
+            {(['active', 'overdue', 'returned'] as const).map((tab) => {
+              const active = statusFilter === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setStatusFilter(tab);
+                    setPage(1);
+                  }}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors duration-fast ${
+                    active
+                      ? 'bg-accent text-accent-contrast'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  {tab} Loans
+                </button>
+              );
+            })}
           </div>
 
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search accession #, title, student..."
-            className="w-full rounded-lg border border-line px-3 py-1.5 text-sm sm:w-64"
-          />
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search accession #, title, student..."
+              aria-label="Search loans"
+              className="pp-input pl-9"
+            />
+          </div>
         </div>
 
         {loansQuery.isLoading ? <LoadingState rows={5} /> : null}
         {loansQuery.isError ? (
           <ErrorState
-            message={loansQuery.error instanceof Error ? loansQuery.error.message : 'Failed to load loans'}
+            message={
+              loansQuery.error instanceof Error ? loansQuery.error.message : 'Failed to load loans'
+            }
             onRetry={() => void loansQuery.refetch()}
           />
         ) : null}
@@ -264,88 +300,84 @@ export function CirculationPage({
             <EmptyState title={`No ${statusFilter} loans found`} />
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-line text-xs uppercase text-muted">
-                      <th className="py-2.5 pr-4">Accession #</th>
-                      <th className="py-2.5 pr-4">Book Title</th>
-                      <th className="py-2.5 pr-4">Borrower</th>
-                      <th className="py-2.5 pr-4">Issued</th>
-                      <th className="py-2.5 pr-4">Due Date</th>
-                      <th className="py-2.5 pr-4">Renewals</th>
-                      <th className="py-2.5 pr-4">Status</th>
-                      <th className="py-2.5 text-right">Actions</th>
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="min-w-full divide-y divide-border text-sm">
+                  <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                    <tr>
+                      <th className="whitespace-nowrap px-4 py-3">Accession #</th>
+                      <th className="px-4 py-3">Book Title</th>
+                      <th className="px-4 py-3">Borrower</th>
+                      <th className="whitespace-nowrap px-4 py-3">Issued</th>
+                      <th className="whitespace-nowrap px-4 py-3">Due Date</th>
+                      <th className="whitespace-nowrap px-4 py-3">Renewals</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody className="divide-y divide-border bg-surface-elevated">
                     {loansQuery.data.data.map((loan) => {
-                      const canRenew =
-                        !loan.returnedAt && !loan.isOverdue && loan.renewalCount < 2;
+                      const canRenew = !loan.returnedAt && !loan.isOverdue && loan.renewalCount < 2;
                       return (
-                        <tr key={loan.loanId} className="hover:bg-slate-50/70">
-                          <td className="py-3 pr-4 font-mono text-xs font-semibold text-ink">
+                        <tr
+                          key={loan.loanId}
+                          className="transition-colors duration-fast hover:bg-surface-hover"
+                        >
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-ink">
                             {loan.accessionNumber}
                           </td>
-                          <td className="py-3 pr-4 font-medium text-ink">{loan.title}</td>
-                          <td className="py-3 pr-4 text-xs">
-                            <span className="font-medium text-ink">{loan.memberName}</span>
-                            <span className="block text-muted">{loan.studentId}</span>
+                          <td className="px-4 py-3 font-medium text-ink">{loan.title}</td>
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-ink">{loan.memberName}</p>
+                            <p className="font-mono text-xs text-ink-secondary">
+                              {loan.studentId ?? '—'}
+                            </p>
                           </td>
-                          <td className="py-3 pr-4 tabular-nums text-xs text-muted">
+                          <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-secondary">
                             {loan.issueDate}
                           </td>
-                          <td className="py-3 pr-4 tabular-nums text-xs font-medium text-ink">
+                          <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold tabular-nums text-ink">
                             {loan.dueDate}
                           </td>
-                          <td className="py-3 pr-4 tabular-nums text-xs text-muted">
+                          <td className="px-4 py-3 text-xs tabular-nums text-ink-secondary">
                             {loan.renewalCount} / 2
                           </td>
-                          <td className="py-3 pr-4">
+                          <td className="px-4 py-3">
                             {loan.returnedAt ? (
                               <StatusBadge tone="neutral">Returned</StatusBadge>
                             ) : loan.isOverdue ? (
-                              <StatusBadge tone="danger">
-                                Overdue {loan.daysOverdue}d
-                              </StatusBadge>
+                              <StatusBadge tone="danger">Overdue {loan.daysOverdue}d</StatusBadge>
                             ) : (
-                              <StatusBadge tone="success">On Time</StatusBadge>
+                              <StatusBadge tone="success">Active</StatusBadge>
                             )}
                           </td>
-                          <td className="py-3 text-right">
-                            {!loan.returnedAt ? (
-                              <div className="inline-flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={!canRenew || renewMutation.isPending}
-                                  title={
-                                    loan.isOverdue
-                                      ? 'Overdue loans cannot be renewed'
-                                      : loan.renewalCount >= 2
-                                        ? 'Maximum 2 renewals reached'
-                                        : 'Extend due date by 7 days'
-                                  }
-                                  onClick={() => setRenewTarget(loan)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  <RotateCcw className="h-3 w-3" />
-                                  Renew +7d
-                                </button>
+                          <td className="px-4 py-3 text-right">
+                            {loan.returnedAt ? (
+                              <span className="text-xs tabular-nums text-ink-secondary">
+                                {new Date(loan.returnedAt).toLocaleDateString()}
+                              </span>
+                            ) : (
+                              <div className="flex items-center justify-end gap-2">
+                                {canRenew ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRenewTarget(loan)}
+                                    className="pp-btn pp-btn-secondary px-2.5 py-1 text-xs"
+                                  >
+                                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                    Renew
+                                  </button>
+                                ) : null}
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setReturnCondition('available');
                                     setReturnTarget(loan);
                                   }}
-                                  className="rounded-lg bg-teal px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"
+                                  className="pp-btn pp-btn-primary px-2.5 py-1 text-xs"
                                 >
                                   Return
                                 </button>
                               </div>
-                            ) : (
-                              <span className="text-xs text-muted">
-                                {loan.returnedAt.slice(0, 10)}
-                              </span>
                             )}
                           </td>
                         </tr>
@@ -354,69 +386,81 @@ export function CirculationPage({
                   </tbody>
                 </table>
               </div>
-              <Pagination meta={loansQuery.data.meta} onPageChange={setPage} />
+              <div className="mt-4">
+                <Pagination meta={loansQuery.data.meta} onPageChange={setPage} />
+              </div>
             </>
           )
         ) : null}
       </section>
 
-      {/* Return Modal */}
+      {/* Return Loan Modal */}
       <Modal
         open={Boolean(returnTarget)}
-        title={`Return Copy ${returnTarget?.accessionNumber ?? ''}`}
         onClose={() => setReturnTarget(null)}
+        title={`Return Copy: ${returnTarget?.accessionNumber ?? ''}`}
       >
-        <div className="space-y-4">
-          <p className="text-sm text-muted">
-            Returning <strong className="text-ink">{returnTarget?.title}</strong> borrowed by{' '}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            returnMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <p className="text-sm text-ink-secondary">
+            Returning <strong className="text-ink">{returnTarget?.title}</strong> from{' '}
             <strong className="text-ink">{returnTarget?.memberName}</strong>.
           </p>
+
           <div>
-            <label className="block text-xs font-medium text-ink">Returned Copy Condition</label>
+            <label htmlFor="return-cond" className="pp-label mb-1.5 block">
+              Copy Condition Upon Return
+            </label>
             <select
+              id="return-cond"
               value={returnCondition}
               onChange={(e) =>
                 setReturnCondition(e.target.value as 'available' | 'maintenance' | 'lost')
               }
-              className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+              className="pp-input"
             >
-              <option value="available">Available (ready for next borrower)</option>
-              <option value="maintenance">Maintenance (needs repair)</option>
-              <option value="lost">Lost</option>
+              <option value="available">Available — Return to shelf</option>
+              <option value="maintenance">Maintenance — Needs binding / repair</option>
+              <option value="lost">Lost — Reported missing / lost</option>
             </select>
           </div>
-          <div className="flex justify-end gap-2">
+
+          <div className="flex justify-end gap-2.5 border-t border-border pt-4">
             <button
               type="button"
               onClick={() => setReturnTarget(null)}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink"
+              className="pp-btn pp-btn-secondary"
             >
               Cancel
             </button>
             <button
-              type="button"
+              type="submit"
               disabled={returnMutation.isPending}
-              onClick={() => returnMutation.mutate()}
-              className="rounded-lg bg-teal px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              {returnMutation.isPending ? 'Returning...' : 'Confirm Return'}
+              {returnMutation.isPending ? 'Processing…' : 'Confirm Return'}
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       <ConfirmDialog
         open={Boolean(renewTarget)}
         title="Renew Loan (+7 Days)?"
-        message={
-          renewTarget
-            ? `Extend due date for "${renewTarget.title}" (${renewTarget.accessionNumber}) from ${renewTarget.dueDate} to ${addDaysYmd(renewTarget.dueDate, 7)}? (Renewal ${renewTarget.renewalCount + 1} of 2)`
-            : ''
-        }
+        message={`Extend "${renewTarget?.title}" (${renewTarget?.accessionNumber}) for ${renewTarget?.memberName}? New due date will be ${
+          renewTarget ? addDaysYmd(renewTarget.dueDate, 7) : ''
+        } (renewal ${(renewTarget?.renewalCount ?? 0) + 1} of 2).`}
         confirmLabel="Confirm Renewal"
         isPending={renewMutation.isPending}
-        onConfirm={() => renewTarget && renewMutation.mutate(renewTarget.loanId)}
         onClose={() => setRenewTarget(null)}
+        onConfirm={() => {
+          if (renewTarget) renewMutation.mutate(renewTarget.loanId);
+        }}
       />
     </div>
   );

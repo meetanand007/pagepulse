@@ -13,78 +13,75 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useChartTheme } from '../../hooks/useChartTheme';
 import type { DashboardAnalyticsDto } from '../../types/api';
 import { ChartCard } from './ChartCard';
 
-const COPY_STATUS_COLORS: Record<string, string> = {
-  available: '#16803C',
-  issued: '#3867D6',
-  maintenance: '#B54708',
-  lost: '#B42318',
-};
-
-const MEMBER_ACTIVITY_COLORS: Record<string, string> = {
-  Active: '#16A085',
-  Inactive: '#CBD5E1',
-};
-
-const TOOLTIP_STYLE = {
-  backgroundColor: '#FFFFFF',
-  border: '1px solid #E4E7EC',
-  borderRadius: '8px',
-  fontSize: '12px',
-  color: '#172033',
-};
-
 export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
+  const ct = useChartTheme();
   const categoryAllZero = data.categoryBreakdown.every((c) => c.loanCount === 0);
   const memberTotal = data.memberActivity.reduce((s, m) => s + m.count, 0);
   const availabilityTotal = data.availabilityBreakdown.reduce((s, a) => s + a.count, 0);
 
+  const axisTick = { fontSize: 11, fill: ct.textSecondary };
+  const categoryAxisTick = { fontSize: 11, fill: ct.textPrimary };
+  const legendStyle = { fontSize: '12px', color: ct.textSecondary, paddingTop: '8px' };
+
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid min-w-0 gap-6 lg:grid-cols-2">
       {/* 1. Monthly Borrowing Trend */}
       <ChartCard
         title="Monthly Borrowing Trend"
         subtitle="Issued loans vs. returned loans by month"
         isEmpty={data.borrowingTrend.length === 0}
         chart={
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <AreaChart
                 data={data.borrowingTrend}
                 margin={{ top: 10, right: 16, left: -12, bottom: 0 }}
               >
                 <defs>
                   <linearGradient id="loansFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3867D6" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#3867D6" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor={ct.primarySeries} stopOpacity={0.22} />
+                    <stop offset="95%" stopColor={ct.primarySeries} stopOpacity={0.01} />
                   </linearGradient>
                   <linearGradient id="returnedFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#16A085" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#16A085" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor={ct.tertiarySeries} stopOpacity={0.24} />
+                    <stop offset="95%" stopColor={ct.tertiarySeries} stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#667085' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#667085' }} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={ct.gridColor} vertical={false} />
+                <XAxis dataKey="label" tick={axisTick} stroke={ct.border} />
+                <YAxis allowDecimals={false} tick={axisTick} stroke={ct.border} />
+                <Tooltip
+                  contentStyle={ct.tooltipStyle}
+                  labelStyle={ct.tooltipLabelStyle}
+                  itemStyle={ct.tooltipItemStyle}
+                />
+                <Legend
+                  wrapperStyle={legendStyle}
+                  formatter={(value) => <span style={{ color: ct.textSecondary }}>{value}</span>}
+                />
                 <Area
                   type="monotone"
                   dataKey="loanCount"
                   name="Loans Issued"
-                  stroke="#3867D6"
+                  stroke={ct.primarySeries}
                   strokeWidth={2}
                   fill="url(#loansFill)"
+                  isAnimationActive={ct.animate}
+                  animationDuration={550}
                 />
                 <Area
                   type="monotone"
                   dataKey="returnedCount"
                   name="Returned"
-                  stroke="#16A085"
+                  stroke={ct.tertiarySeries}
                   strokeWidth={2}
                   fill="url(#returnedFill)"
+                  isAnimationActive={ct.animate}
+                  animationDuration={550}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -103,10 +100,10 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
               {data.borrowingTrend.map((row) => (
                 <tr key={row.month}>
                   <td className="py-2 pr-4 font-medium text-ink">{row.label}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums text-brand font-semibold">
+                  <td className="py-2 pr-4 text-right font-semibold tabular-nums text-ink">
                     {row.loanCount}
                   </td>
-                  <td className="py-2 text-right tabular-nums text-teal font-semibold">
+                  <td className="py-2 text-right font-semibold tabular-nums text-success">
                     {row.returnedCount}
                   </td>
                 </tr>
@@ -122,23 +119,35 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
         subtitle="Loan demand across active categories"
         isEmpty={categoryAllZero}
         chart={
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart
                 data={data.categoryBreakdown}
                 layout="vertical"
                 margin={{ top: 8, right: 20, left: 16, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#667085' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={ct.gridColor} horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={axisTick} stroke={ct.border} />
                 <YAxis
                   type="category"
                   dataKey="categoryName"
                   width={130}
-                  tick={{ fontSize: 11, fill: '#172033' }}
+                  tick={categoryAxisTick}
+                  stroke={ct.border}
                 />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="loanCount" name="Loans" fill="#3867D6" radius={[0, 6, 6, 0]} />
+                <Tooltip
+                  contentStyle={ct.tooltipStyle}
+                  labelStyle={ct.tooltipLabelStyle}
+                  itemStyle={ct.tooltipItemStyle}
+                />
+                <Bar
+                  dataKey="loanCount"
+                  name="Loans"
+                  fill={ct.primarySeries}
+                  radius={[0, 6, 6, 0]}
+                  isAnimationActive={ct.animate}
+                  animationDuration={550}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -155,7 +164,7 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
               {data.categoryBreakdown.map((c) => (
                 <tr key={c.categoryId}>
                   <td className="py-2 pr-4 font-medium text-ink">{c.categoryName}</td>
-                  <td className="py-2 text-right tabular-nums font-semibold text-brand">
+                  <td className="py-2 text-right font-semibold tabular-nums text-ink">
                     {c.loanCount}
                   </td>
                 </tr>
@@ -171,30 +180,47 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
         subtitle="Top borrowed active books and unique borrowers"
         isEmpty={data.popularBooks.length === 0}
         chart={
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart
                 data={data.popularBooks}
                 layout="vertical"
                 margin={{ top: 8, right: 20, left: 16, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#667085' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={ct.gridColor} horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={axisTick} stroke={ct.border} />
                 <YAxis
                   type="category"
                   dataKey="title"
                   width={155}
-                  tick={{ fontSize: 11, fill: '#172033' }}
+                  tick={categoryAxisTick}
+                  stroke={ct.border}
                   tickFormatter={(v: string) => (v.length > 22 ? `${v.slice(0, 21)}…` : v)}
                 />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="loanCount" name="Loans" fill="#3867D6" radius={[0, 4, 4, 0]} />
+                <Tooltip
+                  contentStyle={ct.tooltipStyle}
+                  labelStyle={ct.tooltipLabelStyle}
+                  itemStyle={ct.tooltipItemStyle}
+                />
+                <Legend
+                  wrapperStyle={legendStyle}
+                  formatter={(value) => <span style={{ color: ct.textSecondary }}>{value}</span>}
+                />
+                <Bar
+                  dataKey="loanCount"
+                  name="Loans"
+                  fill={ct.primarySeries}
+                  radius={[0, 4, 4, 0]}
+                  isAnimationActive={ct.animate}
+                  animationDuration={550}
+                />
                 <Bar
                   dataKey="uniqueBorrowers"
                   name="Unique Borrowers"
-                  fill="#16A085"
+                  fill={ct.tertiarySeries}
                   radius={[0, 4, 4, 0]}
+                  isAnimationActive={ct.animate}
+                  animationDuration={550}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -213,8 +239,10 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
               {data.popularBooks.map((b) => (
                 <tr key={b.bookId}>
                   <td className="py-2 pr-4 font-medium text-ink">{b.title}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{b.loanCount}</td>
-                  <td className="py-2 text-right tabular-nums">{b.uniqueBorrowers}</td>
+                  <td className="py-2 pr-4 text-right tabular-nums text-ink">{b.loanCount}</td>
+                  <td className="py-2 text-right tabular-nums text-success">
+                    {b.uniqueBorrowers}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -228,17 +256,28 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
         subtitle="Library check-ins grouped by Asia/Kolkata hour"
         isEmpty={data.peakHours.length === 0}
         chart={
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart
                 data={data.peakHours}
                 margin={{ top: 10, right: 16, left: -12, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#667085' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#667085' }} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="visitCount" name="Visits" fill="#16A085" radius={[6, 6, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke={ct.gridColor} vertical={false} />
+                <XAxis dataKey="label" tick={axisTick} stroke={ct.border} />
+                <YAxis allowDecimals={false} tick={axisTick} stroke={ct.border} />
+                <Tooltip
+                  contentStyle={ct.tooltipStyle}
+                  labelStyle={ct.tooltipLabelStyle}
+                  itemStyle={ct.tooltipItemStyle}
+                />
+                <Bar
+                  dataKey="visitCount"
+                  name="Visits"
+                  fill={ct.tertiarySeries}
+                  radius={[6, 6, 0, 0]}
+                  isAnimationActive={ct.animate}
+                  animationDuration={550}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -254,8 +293,8 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
             <tbody className="divide-y divide-line">
               {data.peakHours.map((h) => (
                 <tr key={h.hour}>
-                  <td className="py-2 pr-4 tabular-nums font-medium text-ink">{h.label}</td>
-                  <td className="py-2 text-right tabular-nums font-semibold text-teal">
+                  <td className="py-2 pr-4 font-medium tabular-nums text-ink">{h.label}</td>
+                  <td className="py-2 text-right font-semibold tabular-nums text-success">
                     {h.visitCount}
                   </td>
                 </tr>
@@ -268,11 +307,11 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
       {/* 5. Member Activity */}
       <ChartCard
         title="Student Activity in Period"
-        subtitle="Active student accounts with >=1 loan or visit vs. inactive"
+        subtitle="Active member accounts with >=1 loan or visit vs. inactive"
         isEmpty={memberTotal === 0}
         chart={
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-64 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
                 <Pie
                   data={data.memberActivity}
@@ -283,16 +322,26 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
                   innerRadius={55}
                   outerRadius={82}
                   paddingAngle={3}
+                  stroke={ct.surface}
+                  strokeWidth={2}
+                  isAnimationActive={false}
                 >
                   {data.memberActivity.map((entry) => (
                     <Cell
                       key={entry.status}
-                      fill={MEMBER_ACTIVITY_COLORS[entry.status] ?? '#94A3B8'}
+                      fill={ct.memberActivityColors[entry.status] ?? ct.secondarySeries}
                     />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Tooltip
+                  contentStyle={ct.tooltipStyle}
+                  labelStyle={ct.tooltipLabelStyle}
+                  itemStyle={ct.tooltipItemStyle}
+                />
+                <Legend
+                  wrapperStyle={legendStyle}
+                  formatter={(value) => <span style={{ color: ct.textSecondary }}>{value}</span>}
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -302,14 +351,16 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
             <thead>
               <tr className="border-b border-line uppercase text-muted">
                 <th className="py-2 pr-4">Engagement</th>
-                <th className="py-2 text-right">Students</th>
+                <th className="py-2 text-right">Members</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {data.memberActivity.map((item) => (
                 <tr key={item.status}>
                   <td className="py-2 pr-4 font-medium text-ink">{item.status}</td>
-                  <td className="py-2 text-right tabular-nums font-semibold">{item.count}</td>
+                  <td className="py-2 text-right font-semibold tabular-nums text-ink">
+                    {item.count}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -323,8 +374,8 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
         subtitle="Current physical copy status across the collection"
         isEmpty={availabilityTotal === 0}
         chart={
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-64 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
                 <Pie
                   data={data.availabilityBreakdown}
@@ -335,16 +386,26 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
                   innerRadius={55}
                   outerRadius={82}
                   paddingAngle={3}
+                  stroke={ct.surface}
+                  strokeWidth={2}
+                  isAnimationActive={false}
                 >
                   {data.availabilityBreakdown.map((entry) => (
                     <Cell
                       key={entry.status}
-                      fill={COPY_STATUS_COLORS[entry.status] ?? '#667085'}
+                      fill={ct.copyStatusColors[entry.status] ?? ct.secondarySeries}
                     />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Tooltip
+                  contentStyle={ct.tooltipStyle}
+                  labelStyle={ct.tooltipLabelStyle}
+                  itemStyle={ct.tooltipItemStyle}
+                />
+                <Legend
+                  wrapperStyle={legendStyle}
+                  formatter={(value) => <span style={{ color: ct.textSecondary }}>{value}</span>}
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -360,8 +421,10 @@ export function AnalyticsCharts({ data }: { data: DashboardAnalyticsDto }) {
             <tbody className="divide-y divide-line">
               {data.availabilityBreakdown.map((item) => (
                 <tr key={item.status}>
-                  <td className="py-2 pr-4 capitalize font-medium text-ink">{item.status}</td>
-                  <td className="py-2 text-right tabular-nums font-semibold">{item.count}</td>
+                  <td className="py-2 pr-4 font-medium capitalize text-ink">{item.status}</td>
+                  <td className="py-2 text-right font-semibold tabular-nums text-ink">
+                    {item.count}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react';
+import { AlertCircle, Clock } from 'lucide-react';
 import { getPresetDateRange, type DatePreset } from '../../lib/date';
 
 const PRESETS: Array<{ id: Exclude<DatePreset, 'custom'>; label: string }> = [
@@ -12,63 +12,86 @@ export function DateRangePicker({
   preset,
   from,
   to,
+  disabled = false,
   onChange,
 }: {
   preset: DatePreset;
   from: string;
   to: string;
+  disabled?: boolean;
   onChange: (next: { preset: DatePreset; from: string; to: string }) => void;
 }) {
+  const isInvalidRange = Boolean(from && to && from > to);
+
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2.5">
-      <div className="flex flex-wrap items-center gap-1">
-        {PRESETS.map((item) => {
-          const active = preset === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                const range = getPresetDateRange(item.id);
-                onChange({ preset: item.id, ...range });
-              }}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                active
-                  ? 'bg-brand text-white'
-                  : 'bg-slate-100 text-muted hover:bg-slate-200 hover:text-ink'
+    <div className="pp-card p-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Date presets">
+          {PRESETS.map((item) => {
+            const active = preset === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={disabled}
+                aria-pressed={active}
+                onClick={() => {
+                  const range = getPresetDateRange(item.id);
+                  onChange({ preset: item.id, ...range });
+                }}
+                className={`pp-btn min-h-[34px] px-3 py-1.5 text-xs ${
+                  active
+                    ? 'bg-accent text-accent-contrast font-semibold'
+                    : 'border border-line bg-surface-muted text-muted hover:bg-surface-hover hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
+          <label className="flex items-center gap-1.5 text-muted">
+            <span className="font-medium">From</span>
+            <input
+              type="date"
+              value={from}
+              disabled={disabled}
+              aria-invalid={isInvalidRange}
+              onChange={(e) => onChange({ preset: 'custom', from: e.target.value, to })}
+              className={`pp-input w-auto px-2.5 py-1 text-xs tabular-nums ${
+                isInvalidRange ? 'border-danger' : ''
               }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-muted">
+            <span className="font-medium">To</span>
+            <input
+              type="date"
+              value={to}
+              disabled={disabled}
+              aria-invalid={isInvalidRange}
+              onChange={(e) => onChange({ preset: 'custom', from, to: e.target.value })}
+              className={`pp-input w-auto px-2.5 py-1 text-xs tabular-nums ${
+                isInvalidRange ? 'border-danger' : ''
+              }`}
+            />
+          </label>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface-muted px-2.5 py-1 text-[11px] font-medium text-muted sm:ml-auto">
+          <Clock className="h-3 w-3" aria-hidden="true" />
+          Asia/Kolkata (+05:30)
+        </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <label className="flex items-center gap-1.5 text-muted">
-          From
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => onChange({ preset: 'custom', from: e.target.value, to })}
-            className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-brand focus:outline-none"
-          />
-        </label>
-        <label className="flex items-center gap-1.5 text-muted">
-          To
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => onChange({ preset: 'custom', from, to: e.target.value })}
-            className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-brand focus:outline-none"
-          />
-        </label>
-      </div>
-
-      <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-muted">
-        <Clock className="h-3 w-3" aria-hidden="true" />
-        Asia/Kolkata (+05:30)
-      </span>
+      {isInvalidRange ? (
+        <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-danger">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          From date must be earlier than or equal to To date.
+        </p>
+      ) : null}
     </div>
   );
 }
