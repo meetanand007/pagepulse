@@ -60,8 +60,13 @@ export function BookDetailPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ copyId, status }: { copyId: number; status: 'available' | 'maintenance' | 'lost' }) =>
-      apiPatch(`/copies/${copyId}/status`, { status }),
+    mutationFn: ({
+      copyId,
+      status,
+    }: {
+      copyId: number;
+      status: 'available' | 'maintenance' | 'lost';
+    }) => apiPatch(`/copies/${copyId}/status`, { status }),
     onSuccess: () => {
       toast.success('Copy status updated');
       void queryClient.invalidateQueries({ queryKey: ['book', bookId] });
@@ -114,9 +119,12 @@ export function BookDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-xs text-muted">
-        <Link to="/staff/books" className="inline-flex items-center gap-1 hover:text-brand">
-          <ArrowLeft className="h-3.5 w-3.5" />
+      <div className="flex items-center gap-2 text-xs text-ink-secondary">
+        <Link
+          to="/staff/books"
+          className="inline-flex items-center gap-1 font-medium hover:text-ink"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to Catalogue
         </Link>
       </div>
@@ -129,16 +137,16 @@ export function BookDetailPage() {
             <button
               type="button"
               onClick={() => setArchiveConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-50"
+              className="pp-btn pp-btn-secondary"
             >
               {book.isArchived ? (
                 <>
-                  <ArchiveRestore className="h-4 w-4 text-teal" />
+                  <ArchiveRestore className="h-4 w-4 text-success" aria-hidden="true" />
                   Restore Book
                 </>
               ) : (
                 <>
-                  <Archive className="h-4 w-4" />
+                  <Archive className="h-4 w-4" aria-hidden="true" />
                   Archive Book
                 </>
               )}
@@ -146,25 +154,25 @@ export function BookDetailPage() {
             <button
               type="button"
               onClick={() => setAddCopyOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+              className="pp-btn pp-btn-primary"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Add Copy
             </button>
           </>
         }
       />
 
-      <div className="grid gap-4 rounded-xl border border-line bg-surface p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="pp-card grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <p className="text-xs text-muted">Publisher &amp; Year</p>
-          <p className="mt-1 text-sm font-medium text-ink">
+          <p className="pp-label">Publisher &amp; Year</p>
+          <p className="mt-1.5 text-sm font-medium text-ink">
             {book.publisher || '—'} {book.publicationYear ? `(${book.publicationYear})` : ''}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Catalogue Status</p>
-          <div className="mt-1">
+          <p className="pp-label">Catalogue Status</p>
+          <div className="mt-1.5">
             {book.isArchived ? (
               <StatusBadge tone="neutral">Archived</StatusBadge>
             ) : (
@@ -173,70 +181,90 @@ export function BookDetailPage() {
           </div>
         </div>
         <div>
-          <p className="text-xs text-muted">Physical Copies</p>
-          <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
+          <p className="pp-label">Physical Copies</p>
+          <p className="mt-1.5 text-sm font-semibold tabular-nums text-ink">
             {book.totalCopies} total ({book.availableCopies} available, {book.issuedCopies} issued)
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Maintenance / Lost</p>
-          <p className="mt-1 text-sm font-medium tabular-nums text-ink">
+          <p className="pp-label">Maintenance / Lost</p>
+          <p className="mt-1.5 text-sm font-medium tabular-nums text-ink">
             {book.maintenanceCopies} maintenance · {book.lostCopies} lost
           </p>
         </div>
         {book.description ? (
-          <div className="sm:col-span-2 lg:col-span-4 border-t border-line pt-3">
-            <p className="text-xs text-muted">Description</p>
-            <p className="mt-1 text-sm text-ink">{book.description}</p>
+          <div className="border-t border-border pt-4 sm:col-span-2 lg:col-span-4">
+            <p className="pp-label">Synopsis</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink">{book.description}</p>
           </div>
         ) : null}
       </div>
 
       {/* Physical Copies Table */}
-      <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
-        <h2 className="text-base font-bold text-ink">Physical Copy Inventory</h2>
-        <p className="mt-0.5 text-xs text-muted">
-          Issued copies are locked until returned through the Circulation Desk.
-        </p>
-
-        {copiesQuery.isLoading ? <LoadingState rows={3} /> : null}
-        {copiesQuery.data && copiesQuery.data.length === 0 ? (
-          <div className="mt-4">
-            <EmptyState
-              title="No physical copies yet"
-              description="Add an accession-numbered physical copy to make this title borrowable."
-            />
+      <section className="pp-card p-5">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="pp-section-title">Physical Copy Inventory</h2>
+            <p className="pp-supporting mt-0.5 text-xs">
+              Issued copies are locked until returned through the Circulation Desk.
+            </p>
           </div>
-        ) : null}
+        </div>
 
-        {copiesQuery.data && copiesQuery.data.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs uppercase text-muted">
-                  <th className="py-2.5 pr-4">Accession #</th>
-                  <th className="py-2.5 pr-4">Status</th>
-                  <th className="py-2.5 pr-4">Active Borrower</th>
-                  <th className="py-2.5 pr-4">Due Date</th>
-                  <th className="py-2.5 text-right">Update Status</th>
+        {copiesQuery.isLoading ? (
+          <LoadingState rows={3} />
+        ) : copiesQuery.isError ? (
+          <ErrorState
+            message={
+              copiesQuery.error instanceof Error ? copiesQuery.error.message : 'Failed to load copies'
+            }
+            onRetry={() => void copiesQuery.refetch()}
+          />
+        ) : !copiesQuery.data || copiesQuery.data.length === 0 ? (
+          <EmptyState
+            title="No physical copies registered"
+            description="Add an accession-numbered physical copy so members can borrow this title."
+            action={
+              <button
+                type="button"
+                onClick={() => setAddCopyOpen(true)}
+                className="pp-btn pp-btn-primary"
+              >
+                Add Copy
+              </button>
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-line">
+            <table className="w-full min-w-[560px] divide-y divide-line text-sm">
+              <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="whitespace-nowrap px-4 py-3">Accession #</th>
+                  <th className="whitespace-nowrap px-4 py-3">Status</th>
+                  <th className="whitespace-nowrap px-4 py-3">Acquired</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">Update Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-line bg-surface-elevated">
                 {copiesQuery.data.map((copy) => (
-                  <tr key={copy.copyId}>
-                    <td className="py-3 pr-4 font-mono text-xs font-semibold text-ink">
+                  <tr
+                    key={copy.copyId}
+                    className="transition-colors duration-fast hover:bg-surface-hover"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-ink">
                       {copy.accessionNumber}
                     </td>
-                    <td className="py-3 pr-4">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <StatusBadge tone={statusTone(copy.status)}>{copy.status}</StatusBadge>
                     </td>
-                    <td className="py-3 pr-4 text-xs text-ink">{copy.borrowerName || '—'}</td>
-                    <td className="py-3 pr-4 tabular-nums text-xs text-muted">
-                      {copy.dueDate || '—'}
+                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-muted">
+                      {copy.createdAt ? new Date(copy.createdAt).toLocaleDateString() : '—'}
                     </td>
-                    <td className="py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
                       {copy.status === 'issued' ? (
-                        <span className="text-xs text-muted">Active loan</span>
+                        <span className="text-xs italic text-muted">
+                          Return via Circulation
+                        </span>
                       ) : (
                         <select
                           aria-label={`Change status for ${copy.accessionNumber}`}
@@ -248,11 +276,11 @@ export function BookDetailPage() {
                               status: e.target.value as 'available' | 'maintenance' | 'lost',
                             })
                           }
-                          className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-ink"
+                          className="pp-input w-[164px] py-1.5 px-3 text-left text-xs"
                         >
-                          <option value="available">available</option>
-                          <option value="maintenance">maintenance</option>
-                          <option value="lost">lost</option>
+                          <option value="available">Available</option>
+                          <option value="maintenance">Maintenance</option>
+                          <option value="lost">Lost</option>
                         </select>
                       )}
                     </td>
@@ -261,21 +289,24 @@ export function BookDetailPage() {
               </tbody>
             </table>
           </div>
-        ) : null}
+        )}
       </section>
 
-      <Modal open={addCopyOpen} title="Add Physical Copy" onClose={() => setAddCopyOpen(false)}>
-        <form
-          onSubmit={form.handleSubmit((vals) => addCopyMutation.mutate(vals))}
-          className="space-y-4"
-        >
+      <Modal
+        open={addCopyOpen}
+        onClose={() => setAddCopyOpen(false)}
+        title={`Add Physical Copy — ${book.title}`}
+      >
+        <form onSubmit={form.handleSubmit((v) => addCopyMutation.mutate(v))} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-ink">Accession Number</label>
+            <label htmlFor="acc-num" className="pp-label mb-1.5 block">
+              Accession Number
+            </label>
             <input
-              type="text"
-              placeholder="ACC-1025"
+              id="acc-num"
               {...form.register('accessionNumber')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+              placeholder="e.g. ACC-9001"
+              className="pp-input font-mono"
             />
             {form.formState.errors.accessionNumber ? (
               <p className="mt-1 text-xs text-danger">
@@ -283,30 +314,31 @@ export function BookDetailPage() {
               </p>
             ) : null}
           </div>
+
           <div>
-            <label className="block text-xs font-medium text-ink">Initial Status</label>
-            <select
-              {...form.register('status')}
-              className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-            >
-              <option value="available">available</option>
-              <option value="maintenance">maintenance</option>
+            <label htmlFor="copy-status" className="pp-label mb-1.5 block">
+              Initial Status
+            </label>
+            <select id="copy-status" {...form.register('status')} className="pp-input">
+              <option value="available">Available</option>
+              <option value="maintenance">Maintenance</option>
             </select>
           </div>
-          <div className="flex justify-end gap-2">
+
+          <div className="flex justify-end gap-2.5 border-t border-border pt-4">
             <button
               type="button"
               onClick={() => setAddCopyOpen(false)}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink"
+              className="pp-btn pp-btn-secondary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={addCopyMutation.isPending}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              {addCopyMutation.isPending ? 'Adding...' : 'Add Copy'}
+              {addCopyMutation.isPending ? 'Adding…' : 'Add Copy'}
             </button>
           </div>
         </form>
@@ -317,13 +349,13 @@ export function BookDetailPage() {
         title={book.isArchived ? 'Restore Book?' : 'Archive Book?'}
         message={
           book.isArchived
-            ? 'Make this title visible to students again?'
-            : 'Archive this title? Existing physical copies and historical loans remain intact.'
+            ? 'Make this title available in active member searches again?'
+            : 'Hide this title from active borrowing while preserving historical circulation records?'
         }
         confirmLabel={book.isArchived ? 'Restore' : 'Archive'}
         isPending={archiveMutation.isPending}
-        onConfirm={() => archiveMutation.mutate(!book.isArchived)}
         onClose={() => setArchiveConfirm(false)}
+        onConfirm={() => archiveMutation.mutate(!book.isArchived)}
       />
     </div>
   );

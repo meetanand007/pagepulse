@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
-import { ForbiddenView, LoadingState } from './components/ui/StateViews';
+import { ForbiddenView, LoadingState, NotFoundView } from './components/ui/StateViews';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { StaffLayout } from './layouts/StaffLayout';
 import { StudentLayout } from './layouts/StudentLayout';
 import { AuthPage } from './pages/auth/AuthPage';
@@ -12,8 +13,14 @@ import type { UserRole } from './types/api';
 const ProfilePage = lazy(() =>
   import('./pages/shared/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
+const SettingsPage = lazy(() =>
+  import('./pages/shared/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 const StaffOverviewPage = lazy(() =>
   import('./pages/staff/StaffOverviewPage').then((m) => ({ default: m.StaffOverviewPage }))
+);
+const AnalyticsPage = lazy(() =>
+  import('./pages/staff/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
 );
 const CataloguePage = lazy(() =>
   import('./pages/staff/CataloguePage').then((m) => ({ default: m.CataloguePage }))
@@ -119,6 +126,32 @@ function HomeRedirect() {
   return <Navigate to={user.role === 'student' ? '/student' : '/staff'} replace />;
 }
 
+function UnknownRoute() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="p-8">
+        <LoadingState rows={3} />
+      </div>
+    );
+  }
+  if (!user) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
+        <NotFoundView backTo="/login" backLabel="Go to Sign In" />
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
+      <NotFoundView
+        backTo={user.role === 'student' ? '/student' : '/staff'}
+        backLabel="Back to Dashboard"
+      />
+    </div>
+  );
+}
+
 export function AppRoutes() {
   return (
     <Suspense
@@ -174,9 +207,11 @@ export function AppRoutes() {
             }
           />
           <Route path="visits" element={<VisitsPage />} />
-          <Route path="analytics" element={<StaffOverviewPage title="Usage Analytics" />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route path="*" element={<NotFoundView backTo="/staff" backLabel="Back to Dashboard" />} />
         </Route>
 
         {/* Student Routes */}
@@ -193,24 +228,33 @@ export function AppRoutes() {
           <Route path="loans" element={<StudentLoansPage activeOnly />} />
           <Route path="history" element={<StudentLoansPage />} />
           <Route path="visits" element={<StudentVisitsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route path="*" element={<NotFoundView backTo="/student" backLabel="Back to Dashboard" />} />
         </Route>
 
-        <Route path="*" element={<HomeRedirect />} />
+        <Route path="*" element={<UnknownRoute />} />
       </Routes>
     </Suspense>
   );
 }
 
+function ThemedToaster() {
+  const { theme } = useTheme();
+  return <Toaster position="top-right" theme={theme} richColors />;
+}
+
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-        <Toaster position="top-right" richColors />
-      </AuthProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+          <ThemedToaster />
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

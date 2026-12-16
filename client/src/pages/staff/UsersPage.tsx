@@ -93,31 +93,34 @@ export function UsersPage() {
       void queryClient.invalidateQueries({ queryKey: ['members'] });
     },
     onError: (err) => {
-      toast.error(err instanceof ApiError ? err.message : 'Unable to update user status');
+      toast.error(err instanceof ApiError ? err.message : 'Unable to change status');
       setToggleTarget(null);
     },
   });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
-        title="Staff & User Management (Admin Only)"
-        description="Provision librarian or student accounts and manage active status without losing history."
+        title="Staff & User Accounts"
+        description="Admin-only management for librarian staff and student portal accounts."
         actions={
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
+            className="pp-btn pp-btn-primary"
           >
-            <Plus className="h-4 w-4" />
-            Create Librarian / Student
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New User
           </button>
         }
       />
 
-      <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-3">
+      <div className="pp-card grid gap-3 p-4 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={search}
@@ -126,7 +129,8 @@ export function UsersPage() {
               setPage(1);
             }}
             placeholder="Search name, email, or student ID..."
-            className="w-full rounded-lg border border-line py-2 pl-9 pr-3 text-sm"
+            aria-label="Search users"
+            className="pp-input pl-9"
           />
         </div>
         <select
@@ -136,7 +140,7 @@ export function UsersPage() {
             setRole(e.target.value);
             setPage(1);
           }}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+          className="pp-input"
         >
           <option value="">All Roles</option>
           <option value="admin">Admin</option>
@@ -145,131 +149,128 @@ export function UsersPage() {
         </select>
       </div>
 
-      {usersQuery.isLoading ? <LoadingState rows={5} /> : null}
-      {usersQuery.isError ? (
+      {usersQuery.isLoading ? (
+        <LoadingState rows={5} />
+      ) : usersQuery.isError ? (
         <ErrorState
-          message={usersQuery.error instanceof Error ? usersQuery.error.message : 'Failed to load users'}
+          message={
+            usersQuery.error instanceof Error ? usersQuery.error.message : 'Failed to load users'
+          }
           onRetry={() => void usersQuery.refetch()}
         />
-      ) : null}
-
-      {usersQuery.data ? (
-        usersQuery.data.data.length === 0 ? (
-          <EmptyState title="No users match filter" />
-        ) : (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[740px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase text-muted">
-                    <th className="py-3 pr-4">User</th>
-                    <th className="py-3 pr-4">Role</th>
-                    <th className="py-3 pr-4">Student ID</th>
-                    <th className="py-3 pr-4">Department</th>
-                    <th className="py-3 pr-4">Status</th>
-                    <th className="py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {usersQuery.data.data.map((u) => {
-                    const isSelf = u.userId === currentUser?.userId;
-                    return (
-                      <tr key={u.userId} className="hover:bg-slate-50/70">
-                        <td className="py-3 pr-4">
-                          <p className="font-semibold text-ink">{u.fullName}</p>
-                          <p className="text-xs text-muted">{u.email}</p>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <StatusBadge
-                            tone={
-                              u.role === 'admin'
+      ) : !usersQuery.data || usersQuery.data.data.length === 0 ? (
+        <EmptyState title="No user accounts found" />
+      ) : (
+        <div className="pp-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-border text-sm">
+              <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                <tr>
+                  <th className="px-4 py-3">User</th>
+                  <th className="px-4 py-3">Role</th>
+                  <th className="px-4 py-3">Department / ID</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-surface-elevated">
+                {usersQuery.data.data.map((u) => {
+                  const isSelf = currentUser?.userId === u.userId;
+                  return (
+                    <tr
+                      key={u.userId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="px-4 py-3.5">
+                        <p className="font-semibold text-ink">{u.fullName}</p>
+                        <p className="text-xs text-ink-secondary">{u.email}</p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusBadge
+                          tone={
+                            u.role === 'admin'
+                              ? 'warning'
+                              : u.role === 'librarian'
                                 ? 'info'
-                                : u.role === 'librarian'
-                                  ? 'teal'
-                                  : 'neutral'
-                            }
+                                : 'neutral'
+                          }
+                        >
+                          {u.role}
+                        </StatusBadge>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-ink-secondary">
+                        {u.studentId ? (
+                          <span className="font-mono text-ink">{u.studentId} · </span>
+                        ) : null}
+                        {u.department || '—'}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {u.isActive ? (
+                          <StatusBadge tone="success">Active</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="neutral">Inactive</StatusBadge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        {isSelf ? (
+                          <span className="text-xs italic text-ink-secondary">Current Session</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setToggleTarget(u)}
+                            className="pp-btn pp-btn-secondary px-2.5 py-1 text-xs"
                           >
-                            {u.role}
-                          </StatusBadge>
-                        </td>
-                        <td className="py-3 pr-4 font-mono text-xs">{u.studentId || '—'}</td>
-                        <td className="py-3 pr-4 text-xs text-muted">{u.department || '—'}</td>
-                        <td className="py-3 pr-4">
-                          {u.isActive ? (
-                            <StatusBadge tone="success">Active</StatusBadge>
-                          ) : (
-                            <StatusBadge tone="neutral">Inactive</StatusBadge>
-                          )}
-                        </td>
-                        <td className="py-3 text-right">
-                          {isSelf ? (
-                            <span className="text-xs text-muted">Self-protected</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setToggleTarget(u)}
-                              className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-slate-50"
-                            >
-                              {u.isActive ? 'Deactivate' : 'Activate'}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            {u.isActive ? 'Deactivate' : 'Activate'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-3">
             <Pagination meta={usersQuery.data.meta} onPageChange={setPage} />
           </div>
-        )
-      ) : null}
+        </div>
+      )}
 
-      <Modal open={createOpen} title="Create User Account" onClose={() => setCreateOpen(false)}>
-        <form
-          onSubmit={form.handleSubmit((vals) => createMutation.mutate(vals))}
-          className="space-y-4"
-        >
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create User Account">
+        <form onSubmit={form.handleSubmit((v) => createMutation.mutate(v))} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-ink">Role</label>
-            <select
-              {...form.register('role')}
-              className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-            >
+            <label htmlFor="u-role" className="pp-label mb-1.5 block">
+              Role
+            </label>
+            <select id="u-role" {...form.register('role')} className="pp-input">
               <option value="librarian">Librarian</option>
               <option value="student">Student</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-ink">Full Name</label>
-            <input
-              type="text"
-              {...form.register('fullName')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-            />
+            <label htmlFor="u-name" className="pp-label mb-1.5 block">
+              Full Name
+            </label>
+            <input id="u-name" {...form.register('fullName')} className="pp-input" />
             {form.formState.errors.fullName ? (
               <p className="mt-1 text-xs text-danger">{form.formState.errors.fullName.message}</p>
             ) : null}
           </div>
           <div>
-            <label className="block text-xs font-medium text-ink">Email</label>
-            <input
-              type="email"
-              {...form.register('email')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-            />
+            <label htmlFor="u-email" className="pp-label mb-1.5 block">
+              Email
+            </label>
+            <input id="u-email" type="email" {...form.register('email')} className="pp-input" />
             {form.formState.errors.email ? (
               <p className="mt-1 text-xs text-danger">{form.formState.errors.email.message}</p>
             ) : null}
           </div>
           {selectedRole === 'student' ? (
             <div>
-              <label className="block text-xs font-medium text-ink">Student ID</label>
-              <input
-                type="text"
-                {...form.register('studentId')}
-                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-              />
+              <label htmlFor="u-sid" className="pp-label mb-1.5 block">
+                Student ID
+              </label>
+              <input id="u-sid" {...form.register('studentId')} className="pp-input font-mono" />
               {form.formState.errors.studentId ? (
                 <p className="mt-1 text-xs text-danger">
                   {form.formState.errors.studentId.message}
@@ -278,38 +279,39 @@ export function UsersPage() {
             </div>
           ) : null}
           <div>
-            <label className="block text-xs font-medium text-ink">Department</label>
-            <input
-              type="text"
-              {...form.register('department')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
-            />
+            <label htmlFor="u-dept" className="pp-label mb-1.5 block">
+              Department
+            </label>
+            <input id="u-dept" {...form.register('department')} className="pp-input" />
           </div>
           <div>
-            <label className="block text-xs font-medium text-ink">Initial Password</label>
+            <label htmlFor="u-pass" className="pp-label mb-1.5 block">
+              Temporary Password
+            </label>
             <input
+              id="u-pass"
               type="password"
               {...form.register('password')}
-              className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+              className="pp-input"
             />
             {form.formState.errors.password ? (
               <p className="mt-1 text-xs text-danger">{form.formState.errors.password.message}</p>
             ) : null}
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2.5 border-t border-border pt-4">
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink"
+              className="pp-btn pp-btn-secondary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={createMutation.isPending}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              {createMutation.isPending ? 'Creating...' : 'Create Account'}
+              {createMutation.isPending ? 'Creating…' : 'Create User'}
             </button>
           </div>
         </form>
@@ -318,12 +320,14 @@ export function UsersPage() {
       <ConfirmDialog
         open={Boolean(toggleTarget)}
         title={toggleTarget?.isActive ? 'Deactivate Account?' : 'Activate Account?'}
-        message={`Update active status for ${toggleTarget?.fullName} (${toggleTarget?.role})?`}
+        message={`Change account status for ${toggleTarget?.fullName} (${toggleTarget?.role})?`}
         confirmLabel={toggleTarget?.isActive ? 'Deactivate' : 'Activate'}
         destructive={Boolean(toggleTarget?.isActive)}
         isPending={statusMutation.isPending}
-        onConfirm={() => toggleTarget && statusMutation.mutate(toggleTarget)}
         onClose={() => setToggleTarget(null)}
+        onConfirm={() => {
+          if (toggleTarget) statusMutation.mutate(toggleTarget);
+        }}
       />
     </div>
   );

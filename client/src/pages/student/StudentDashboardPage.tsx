@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ClockAlert, DoorOpen, LogIn, LogOut } from 'lucide-react';
+import { ArrowRight, BookOpen, ClockAlert, DoorOpen, LogIn, LogOut } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -9,6 +9,13 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { apiGetPaginated, apiPost, ApiError } from '../../lib/api';
 import type { BookDto, LoanDto, VisitDto } from '../../types/api';
+
+function getBookMonogram(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'BK';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return `${words[0]![0] ?? ''}${words[1]![0] ?? ''}`.toUpperCase();
+}
 
 export function StudentDashboardPage() {
   const { user } = useAuth();
@@ -67,20 +74,20 @@ export function StudentDashboardPage() {
               type="button"
               disabled={checkOutMutation.isPending}
               onClick={() => checkOutMutation.mutate(openVisit.visitId)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="pp-btn pp-btn-secondary"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              {checkOutMutation.isPending ? 'Checking out...' : 'Check Out Now'}
+              {checkOutMutation.isPending ? 'Checking out…' : 'Check Out Now'}
             </button>
           ) : (
             <button
               type="button"
               disabled={checkInMutation.isPending}
               onClick={() => checkInMutation.mutate()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
-              {checkInMutation.isPending ? 'Checking in...' : 'Check In to Library'}
+              {checkInMutation.isPending ? 'Checking in…' : 'Check In to Library'}
             </button>
           )
         }
@@ -97,36 +104,47 @@ export function StudentDashboardPage() {
         <StatCard
           label="Overdue Items"
           value={overdueCount}
-          hint={overdueCount > 0 ? 'Return overdue items to borrow again' : 'All loans on time'}
+          hint={overdueCount > 0 ? 'Please return promptly' : 'All items on time'}
           icon={ClockAlert}
           accent={overdueCount > 0 ? 'danger' : 'success'}
         />
         <StatCard
-          label="Library Visit Status"
-          value={openVisit ? 'Checked In' : 'Not Checked In'}
-          hint={openVisit ? `Since ${openVisit.checkIn}` : 'Check in when visiting the library'}
+          label="Reading Room Status"
+          value={openVisit ? 'Checked In' : 'Checked Out'}
+          hint={
+            openVisit
+              ? `Since ${new Date(openVisit.checkIn).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}`
+              : 'Ready when you arrive'
+          }
           icon={DoorOpen}
-          accent={openVisit ? 'teal' : 'default'}
+          accent="teal"
         />
       </div>
 
-      {/* My Active Loans */}
-      <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
+      {/* Active Loans */}
+      <section className="pp-card p-5">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-ink">My Active Loans</h2>
-            <p className="text-xs text-muted">
-              Need an extension? Ask a librarian at the circulation desk (up to 2 renewals of 7
-              days).
+            <h2 className="pp-section-title">My Active Loans</h2>
+            <p className="pp-supporting text-xs">
+              Maximum 3 concurrent books · 14-day term · Ask library staff to renew.
             </p>
           </div>
-          <Link to="/student/history" className="text-xs font-semibold text-brand hover:underline">
-            Full History
+          <Link
+            to="/student/loans"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:underline"
+          >
+            View all
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
 
-        {activeLoansQuery.isLoading ? <LoadingState rows={3} /> : null}
-        {activeLoansQuery.isError ? (
+        {activeLoansQuery.isLoading ? (
+          <LoadingState rows={3} />
+        ) : activeLoansQuery.isError ? (
           <ErrorState
             message={
               activeLoansQuery.error instanceof Error
@@ -135,42 +153,50 @@ export function StudentDashboardPage() {
             }
             onRetry={() => void activeLoansQuery.refetch()}
           />
-        ) : null}
-
-        {activeLoansQuery.data && activeLoans.length === 0 ? (
+        ) : activeLoans.length === 0 ? (
           <EmptyState
-            title="No active loans"
-            description="Browse the library catalogue to find available titles."
+            title="You have no borrowed books right now"
+            description="Browse the catalogue below and visit the circulation desk to borrow a copy."
+            action={
+              <Link to="/student/books" className="pp-btn pp-btn-primary">
+                Browse Catalogue
+              </Link>
+            }
           />
-        ) : null}
-
-        {activeLoans.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs uppercase text-muted">
-                  <th className="py-2.5 pr-4">Book Title</th>
-                  <th className="py-2.5 pr-4">Accession #</th>
-                  <th className="py-2.5 pr-4">Due Date</th>
-                  <th className="py-2.5 pr-4">Renewals</th>
-                  <th className="py-2.5">Status</th>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="min-w-full divide-y divide-border text-sm">
+              <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                <tr>
+                  <th className="px-4 py-3">Book Title</th>
+                  <th className="px-4 py-3">Accession #</th>
+                  <th className="px-4 py-3">Issued</th>
+                  <th className="px-4 py-3">Due Date</th>
+                  <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-border bg-surface-elevated">
                 {activeLoans.map((loan) => (
-                  <tr key={loan.loanId}>
-                    <td className="py-3 pr-4 font-semibold text-ink">{loan.title}</td>
-                    <td className="py-3 pr-4 font-mono text-xs">{loan.accessionNumber}</td>
-                    <td className="py-3 pr-4 tabular-nums text-xs">{loan.dueDate}</td>
-                    <td className="py-3 pr-4 tabular-nums text-xs text-muted">
-                      {loan.renewalCount} / 2
+                  <tr
+                    key={loan.loanId}
+                    className="transition-colors duration-fast hover:bg-surface-hover"
+                  >
+                    <td className="px-4 py-3 font-semibold text-ink">{loan.title}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-secondary">
+                      {loan.accessionNumber}
                     </td>
-                    <td className="py-3">
+                    <td className="px-4 py-3 text-xs tabular-nums text-ink-secondary">
+                      {loan.issueDate}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-semibold tabular-nums text-ink">
+                      {loan.dueDate}
+                    </td>
+                    <td className="px-4 py-3">
                       {loan.isOverdue ? (
-                        <StatusBadge tone="danger">Overdue {loan.daysOverdue}d</StatusBadge>
+                        <StatusBadge tone="danger">Overdue ({loan.daysOverdue}d)</StatusBadge>
                       ) : (
                         <StatusBadge tone="success">
-                          {loan.daysRemaining !== null ? `${loan.daysRemaining}d left` : 'On time'}
+                          {loan.daysRemaining ?? 0}d left
                         </StatusBadge>
                       )}
                     </td>
@@ -179,48 +205,69 @@ export function StudentDashboardPage() {
               </tbody>
             </table>
           </div>
-        ) : null}
+        )}
       </section>
 
-      {/* Available Catalogue Quick Grid */}
-      <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
+      {/* Available Books Quick Browse */}
+      <section className="pp-card p-5">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-ink">Available in Catalogue</h2>
-            <p className="text-xs text-muted">Currently borrowable titles at the circulation desk</p>
+            <h2 className="pp-section-title">Available in Catalogue</h2>
+            <p className="pp-supporting text-xs">
+              Titles with copies ready on the shelf right now.
+            </p>
           </div>
-          <Link to="/student/books" className="text-xs font-semibold text-brand hover:underline">
-            Browse All Books
+          <Link
+            to="/student/books"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:underline"
+          >
+            Explore catalogue
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
 
-        {booksQuery.isLoading ? <LoadingState rows={3} /> : null}
-        {booksQuery.data ? (
-          booksQuery.data.data.length === 0 ? (
-            <EmptyState title="No available books found" />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {booksQuery.data.data.map((book) => (
+        {booksQuery.isLoading ? (
+          <LoadingState rows={3} />
+        ) : booksQuery.isError ? (
+          <ErrorState
+            message="Failed to load catalogue preview"
+            onRetry={() => void booksQuery.refetch()}
+          />
+        ) : !booksQuery.data || booksQuery.data.data.length === 0 ? (
+          <EmptyState title="No available titles loaded" />
+        ) : (
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {booksQuery.data.data.map((book) => (
+              <div
+                key={book.bookId}
+                className="flex items-start gap-3.5 rounded-lg border border-border bg-surface p-3.5 transition-colors duration-fast hover:bg-surface-hover"
+              >
                 <div
-                  key={book.bookId}
-                  className="flex flex-col justify-between rounded-xl border border-line p-4"
+                  aria-hidden="true"
+                  className="flex h-16 w-12 shrink-0 items-end rounded border border-border bg-surface-muted p-1.5"
                 >
-                  <div>
-                    <StatusBadge tone="info">{book.categoryName}</StatusBadge>
-                    <h3 className="mt-2 font-semibold text-ink">{book.title}</h3>
-                    <p className="mt-0.5 text-xs text-muted">{book.authors}</p>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs">
-                    <span className="font-semibold text-success">
-                      {book.availableCopies} of {book.totalCopies} available
+                  <span className="font-display text-xs font-bold text-ink">
+                    {getBookMonogram(book.title)}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-sm font-semibold text-ink">{book.title}</p>
+                  <p className="mt-0.5 truncate text-xs text-ink-secondary">{book.authors}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-medium text-ink-secondary">
+                      {book.categoryName}
                     </span>
-                    <span className="font-mono text-muted">{book.isbn}</span>
+                    <StatusBadge tone={book.availableCopies > 0 ? 'success' : 'warning'}>
+                      {book.availableCopies > 0
+                        ? `${book.availableCopies} available`
+                        : 'Out of stock'}
+                    </StatusBadge>
                   </div>
                 </div>
-              ))}
-            </div>
-          )
-        ) : null}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

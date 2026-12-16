@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-15T14:23:17.387Z",
+        "reason": "Pinned by Phase 2 typography brief and DESIGN.md to preserve existing project fonts without adding dependencies"
+      },
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-12-15T14:23:17.472Z",
+        "reason": "Pinned by Phase 2 typography brief and DESIGN.md to preserve existing project fonts without adding dependencies"
+      }
+    ]
+  }
+}

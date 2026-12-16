@@ -19,7 +19,7 @@ export function StudentLoansPage({ activeOnly = false }: { activeOnly?: boolean 
   });
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-6">
       <PageHeader
         title={activeOnly ? 'My Active Loans' : 'My Borrowing History'}
         description="View your own issued books, due dates, and return history. Renewals are handled by library staff."
@@ -42,36 +42,45 @@ export function StudentLoansPage({ activeOnly = false }: { activeOnly?: boolean 
             description="Visit the library circulation desk to borrow available titles."
           />
         ) : (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <div className="pp-card min-w-0 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase text-muted">
-                    <th className="py-2.5 pr-4">Book Title</th>
-                    <th className="py-2.5 pr-4">Accession #</th>
-                    <th className="py-2.5 pr-4">Issued</th>
-                    <th className="py-2.5 pr-4">Due Date</th>
-                    <th className="py-2.5 pr-4">Returned</th>
-                    <th className="py-2.5 pr-4">Renewals</th>
-                    <th className="py-2.5">Status</th>
+              <table className="w-full min-w-[680px] divide-y divide-line text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="whitespace-nowrap px-4 py-3">Book Title</th>
+                    <th className="whitespace-nowrap px-4 py-3">Accession #</th>
+                    <th className="whitespace-nowrap px-4 py-3">Issued</th>
+                    <th className="whitespace-nowrap px-4 py-3">Due Date</th>
+                    <th className="whitespace-nowrap px-4 py-3">Returned</th>
+                    <th className="whitespace-nowrap px-4 py-3">Renewals</th>
+                    <th className="whitespace-nowrap px-4 py-3">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-line bg-surface-elevated">
                   {loansQuery.data.data.map((loan) => (
-                    <tr key={loan.loanId}>
-                      <td className="py-3 pr-4 font-semibold text-ink">{loan.title}</td>
-                      <td className="py-3 pr-4 font-mono text-xs">{loan.accessionNumber}</td>
-                      <td className="py-3 pr-4 tabular-nums text-xs text-muted">
+                    <tr
+                      key={loan.loanId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="min-w-[180px] px-4 py-3.5 font-semibold text-ink">
+                        {loan.title}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-muted">
+                        {loan.accessionNumber}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-muted">
                         {loan.issueDate}
                       </td>
-                      <td className="py-3 pr-4 tabular-nums text-xs text-ink">{loan.dueDate}</td>
-                      <td className="py-3 pr-4 tabular-nums text-xs text-muted">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold tabular-nums text-ink">
+                        {loan.dueDate}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-muted">
                         {loan.returnedAt ? loan.returnedAt.slice(0, 10) : '—'}
                       </td>
-                      <td className="py-3 pr-4 tabular-nums text-xs text-muted">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-muted">
                         {loan.renewalCount} / 2
                       </td>
-                      <td className="py-3">
+                      <td className="whitespace-nowrap px-4 py-3.5">
                         {loan.returnedAt ? (
                           <StatusBadge tone="neutral">Returned</StatusBadge>
                         ) : loan.isOverdue ? (
@@ -85,7 +94,9 @@ export function StudentLoansPage({ activeOnly = false }: { activeOnly?: boolean 
                 </tbody>
               </table>
             </div>
-            <Pagination meta={loansQuery.data.meta} onPageChange={setPage} />
+            <div className="px-4 py-3">
+              <Pagination meta={loansQuery.data.meta} onPageChange={setPage} />
+            </div>
           </div>
         )
       ) : null}

@@ -43,7 +43,7 @@ export function StudentVisitsPage() {
   });
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-6">
       <PageHeader
         title="My Library Visits"
         description="Self check-in and check-out timestamps recorded in Asia/Kolkata (+05:30)."
@@ -53,20 +53,20 @@ export function StudentVisitsPage() {
               type="button"
               disabled={checkOutMutation.isPending}
               onClick={() => checkOutMutation.mutate(openVisit.visitId)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="pp-btn pp-btn-secondary"
             >
-              <LogOut className="h-4 w-4" />
-              {checkOutMutation.isPending ? 'Checking out...' : 'Check Out Now'}
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              {checkOutMutation.isPending ? 'Checking out…' : 'Check Out Now'}
             </button>
           ) : (
             <button
               type="button"
               disabled={checkInMutation.isPending}
               onClick={() => checkInMutation.mutate()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="pp-btn pp-btn-primary"
             >
-              <LogIn className="h-4 w-4" />
-              {checkInMutation.isPending ? 'Checking in...' : 'Check In Now'}
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              {checkInMutation.isPending ? 'Checking in…' : 'Check In Now'}
             </button>
           )
         }
@@ -86,32 +86,47 @@ export function StudentVisitsPage() {
         visitsQuery.data.data.length === 0 ? (
           <EmptyState title="No library visits recorded yet" />
         ) : (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <div className="pp-card min-w-0 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase text-muted">
-                    <th className="py-2.5 pr-4">Check In (IST)</th>
-                    <th className="py-2.5 pr-4">Check Out (IST)</th>
-                    <th className="py-2.5">Duration</th>
+              <table className="w-full min-w-[560px] divide-y divide-line text-sm">
+                <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="whitespace-nowrap px-4 py-3">Check In (IST)</th>
+                    <th className="whitespace-nowrap px-4 py-3">Check Out (IST)</th>
+                    <th className="whitespace-nowrap px-4 py-3">Duration</th>
+                    <th className="whitespace-nowrap px-4 py-3">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
-                  {visitsQuery.data.data.map((v) => (
-                    <tr key={v.visitId}>
-                      <td className="py-3 pr-4 tabular-nums text-xs text-ink">{v.checkIn}</td>
-                      <td className="py-3 pr-4 tabular-nums text-xs text-muted">
-                        {v.checkOut || <StatusBadge tone="teal">Currently Checked In</StatusBadge>}
+                <tbody className="divide-y divide-line bg-surface-elevated">
+                  {visitsQuery.data.data.map((visit) => (
+                    <tr
+                      key={visit.visitId}
+                      className="transition-colors duration-fast hover:bg-surface-hover"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-ink">
+                        {new Date(visit.checkIn).toLocaleString()}
                       </td>
-                      <td className="py-3 tabular-nums text-xs">
-                        {v.durationMinutes !== null ? `${v.durationMinutes} min` : '—'}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-muted">
+                        {visit.checkOut ? new Date(visit.checkOut).toLocaleString() : '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-ink">
+                        {visit.durationMinutes !== null ? `${visit.durationMinutes} min` : 'Ongoing'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        {visit.checkOut ? (
+                          <StatusBadge tone="neutral">Completed</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="success">Open</StatusBadge>
+                        )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Pagination meta={visitsQuery.data.meta} onPageChange={setPage} />
+            <div className="px-4 py-3">
+              <Pagination meta={visitsQuery.data.meta} onPageChange={setPage} />
+            </div>
           </div>
         )
       ) : null}

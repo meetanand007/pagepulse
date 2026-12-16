@@ -25,8 +25,13 @@ export function CopiesPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ copyId, nextStatus }: { copyId: number; nextStatus: 'available' | 'maintenance' | 'lost' }) =>
-      apiPatch(`/copies/${copyId}/status`, { status: nextStatus }),
+    mutationFn: ({
+      copyId,
+      nextStatus,
+    }: {
+      copyId: number;
+      nextStatus: 'available' | 'maintenance' | 'lost';
+    }) => apiPatch(`/copies/${copyId}/status`, { status: nextStatus }),
     onSuccess: () => {
       toast.success('Copy status updated');
       void queryClient.invalidateQueries({ queryKey: ['copies'] });
@@ -50,15 +55,18 @@ export function CopiesPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Physical Copies Inventory"
         description="Track every accession-numbered physical copy across circulation, maintenance, and loss states."
       />
 
-      <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-3">
+      <div className="pp-card grid gap-3 p-4 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={search}
@@ -67,7 +75,8 @@ export function CopiesPage() {
               setPage(1);
             }}
             placeholder="Search accession #, title, or ISBN..."
-            className="w-full rounded-lg border border-line py-2 pl-9 pr-3 text-sm focus:border-brand focus:outline-none"
+            aria-label="Search copies"
+            className="pp-input pl-9"
           />
         </div>
         <select
@@ -77,7 +86,7 @@ export function CopiesPage() {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink"
+          className="pp-input"
         >
           <option value="">All Statuses</option>
           <option value="available">Available</option>
@@ -87,84 +96,85 @@ export function CopiesPage() {
         </select>
       </div>
 
-      {copiesQuery.isLoading ? <LoadingState rows={6} /> : null}
-      {copiesQuery.isError ? (
+      {copiesQuery.isLoading ? (
+        <LoadingState rows={6} />
+      ) : copiesQuery.isError ? (
         <ErrorState
           message={
             copiesQuery.error instanceof Error ? copiesQuery.error.message : 'Failed to load copies'
           }
           onRetry={() => void copiesQuery.refetch()}
         />
-      ) : null}
-
-      {copiesQuery.data ? (
-        copiesQuery.data.data.length === 0 ? (
-          <EmptyState title="No physical copies match your filter" />
-        ) : (
-          <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase text-muted">
-                    <th className="py-3 pr-4">Accession #</th>
-                    <th className="py-3 pr-4">Book Title &amp; ISBN</th>
-                    <th className="py-3 pr-4">Status</th>
-                    <th className="py-3 pr-4">Borrower / Due</th>
-                    <th className="py-3 text-right">Change Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {copiesQuery.data.data.map((copy) => (
-                    <tr key={copy.copyId} className="hover:bg-slate-50/70">
-                      <td className="py-3 pr-4 font-mono text-xs font-semibold text-ink">
-                        {copy.accessionNumber}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Link
-                          to={`/staff/books/${copy.bookId}`}
-                          className="font-semibold text-ink hover:text-brand"
+      ) : !copiesQuery.data || copiesQuery.data.data.length === 0 ? (
+        <EmptyState title="No physical copies match your filter" />
+      ) : (
+        <div className="pp-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-border text-sm">
+              <thead className="bg-surface text-left text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                <tr>
+                  <th className="px-4 py-3">Accession #</th>
+                  <th className="px-4 py-3">Title &amp; ISBN</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Update</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-surface-elevated">
+                {copiesQuery.data.data.map((copy) => (
+                  <tr
+                    key={copy.copyId}
+                    className="transition-colors duration-fast hover:bg-surface-hover"
+                  >
+                    <td className="px-4 py-3 font-mono font-semibold text-ink">
+                      {copy.accessionNumber}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Link
+                        to={`/staff/books/${copy.bookId}`}
+                        className="font-semibold text-ink hover:underline"
+                      >
+                        {copy.bookTitle ?? `Book #${copy.bookId}`}
+                      </Link>
+                      <p className="font-mono text-xs text-ink-secondary">
+                        {copy.isbn}
+                        {copy.borrowerName ? ` · Held by ${copy.borrowerName}` : ''}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge tone={statusTone(copy.status)}>{copy.status}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {copy.status === 'issued' ? (
+                        <span className="text-xs italic text-ink-secondary">Issued</span>
+                      ) : (
+                        <select
+                          aria-label={`Change status for ${copy.accessionNumber}`}
+                          value={copy.status}
+                          disabled={statusMutation.isPending}
+                          onChange={(e) =>
+                            statusMutation.mutate({
+                              copyId: copy.copyId,
+                              nextStatus: e.target.value as 'available' | 'maintenance' | 'lost',
+                            })
+                          }
+                          className="pp-input inline-block w-auto py-1 text-xs"
                         >
-                          {copy.bookTitle}
-                        </Link>
-                        <p className="text-xs text-muted">ISBN: {copy.isbn}</p>
-                      </td>
-                      <td className="py-3 pr-4">
-                        <StatusBadge tone={statusTone(copy.status)}>{copy.status}</StatusBadge>
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-muted">
-                        {copy.borrowerName ? `${copy.borrowerName} (Due ${copy.dueDate})` : '—'}
-                      </td>
-                      <td className="py-3 text-right">
-                        {copy.status === 'issued' ? (
-                          <span className="text-xs text-muted">Protected (active loan)</span>
-                        ) : (
-                          <select
-                            aria-label={`Status for ${copy.accessionNumber}`}
-                            value={copy.status}
-                            disabled={statusMutation.isPending}
-                            onChange={(e) =>
-                              statusMutation.mutate({
-                                copyId: copy.copyId,
-                                nextStatus: e.target.value as 'available' | 'maintenance' | 'lost',
-                              })
-                            }
-                            className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs"
-                          >
-                            <option value="available">available</option>
-                            <option value="maintenance">maintenance</option>
-                            <option value="lost">lost</option>
-                          </select>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          <option value="available">Available</option>
+                          <option value="maintenance">Maintenance</option>
+                          <option value="lost">Lost</option>
+                        </select>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-3">
             <Pagination meta={copiesQuery.data.meta} onPageChange={setPage} />
           </div>
-        )
-      ) : null}
+        </div>
+      )}
     </div>
   );
 }
