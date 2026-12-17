@@ -131,7 +131,10 @@ export function AnalyticsPage() {
           <AnalyticsCharts data={data} />
 
           {/* Overdue Snapshot from v_overdue_loans */}
-          <section className="pp-card min-w-0 p-5" aria-labelledby="overdue-snapshot-heading">
+          <section
+            className="pp-card min-w-0 max-w-full overflow-hidden p-5"
+            aria-labelledby="overdue-snapshot-heading"
+          >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="overdue-snapshot-heading" className="pp-section-title">
@@ -167,7 +170,7 @@ export function AnalyticsPage() {
                 description="All currently active loans are within their due dates."
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="w-full max-w-full overflow-x-auto">
                 <table className="w-full min-w-[700px] text-left text-xs">
                   <thead>
                     <tr className="border-b border-line uppercase text-muted">

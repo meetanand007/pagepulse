@@ -1,6 +1,8 @@
 import type { PaginationMeta } from '../types/api';
 
 const TOKEN_STORAGE_KEY = 'pagepulse_auth_token';
+const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
+const CSV_REQUEST_TIMEOUT_MS = 45_000;
 
 const API_BASE_URL = (
   (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:4000/api/v1'
@@ -56,6 +58,49 @@ export function buildQuery(params: Record<string, string | number | boolean | un
   return str ? `?${str}` : '';
 }
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError(
+        408,
+        'REQUEST_TIMEOUT',
+        'Request timed out. The server may be waking up—please try again.'
+      );
+    }
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Unable to reach the server. Please check your connection and try again.'
+    );
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 async function rawRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -70,10 +115,14 @@ async function rawRequest<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      ...options,
+      headers,
+    },
+    DEFAULT_REQUEST_TIMEOUT_MS
+  );
 
   const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
 
@@ -137,7 +186,11 @@ export async function downloadAuthenticatedCsv(path: string, filename: string): 
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers });
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    { headers },
+    CSV_REQUEST_TIMEOUT_MS
+  );
   if (!response.ok) {
     const errPayload = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
     throw new ApiError(
