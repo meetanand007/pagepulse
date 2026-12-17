@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -97,9 +98,9 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-50 flex overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -111,7 +112,7 @@ export function Modal({
       />
       <div
         ref={dialogRef}
-        className={`pp-card-elevated pp-modal-enter relative z-10 max-h-[90dvh] w-full ${SIZE_CLASSES[size]} overflow-y-auto overscroll-contain p-6`}
+        className={`pp-card-elevated pp-modal-enter relative z-10 m-auto max-h-[90dvh] w-full ${SIZE_CLASSES[size]} overflow-y-auto overscroll-contain p-6`}
       >
         <div className="mb-4 flex items-center justify-between gap-4 border-b border-line pb-3.5">
           <h2 id={titleId} className="pp-section-title">
@@ -129,7 +130,8 @@ export function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

@@ -364,7 +364,7 @@
 }
 
 .pp-route-enter {
-  animation: pp-route-enter 220ms var(--pp-ease-out) both;
+  animation: pp-route-enter 220ms var(--pp-ease-out);
 }
 
 @keyframes pp-modal-enter {

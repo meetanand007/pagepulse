@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { corsOptions } from './config/cors';
+import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import analyticsRoutes from './routes/analytics.routes';
 import authRoutes from './routes/auth.routes';
@@ -17,6 +18,10 @@ import usersRoutes from './routes/users.routes';
 import visitsRoutes from './routes/visits.routes';
 
 const app = express();
+
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 
 app.use(helmet());
 app.use(cors(corsOptions));
